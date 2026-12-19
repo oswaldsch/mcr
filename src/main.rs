@@ -5,82 +5,100 @@ use std::{
 };
 use termion::{clear, cursor, event::Key, input::TermRead, raw::IntoRawMode, terminal_size};
 
-fn main() -> io::Result<()> {
-    let mut stdout = stdout().into_raw_mode().unwrap();
-    let mut buffer = Rope::new();
-    let stdin = stdin();
-    let (mut col, mut row) = (1, 1);
-    write!(stdout, "{}{}", clear::All, cursor::Goto(1, 1))?;
+struct Editor {
+    buffer: Rope,
+    row: usize,
+    col: usize,
+}
 
-    for key in stdin.keys() {
-        match key.unwrap() {
-            Key::Ctrl('q') => break,
+impl Editor {
+    fn handle_key(&mut self, key: Key) {
+        match key {
             Key::Char(c) => {
-                buffer.insert_char(to_buff_pos((col, row), &buffer), c);
+                self.buffer
+                    .insert_char(to_buff_pos((self.col, self.row), &self.buffer), c);
                 if c == '\n' {
-                    write!(
-                        stdout,
-                        "{}{}",
-                        cursor::Goto(1, row as u16),
-                        clear::AfterCursor
-                    )?;
-                    let height = terminal_size()?.1 as usize;
-                    for (i, line) in buffer.lines().enumerate().take(height).skip(row - 1) {
-                        write!(
-                            stdout,
-                            "{}{}",
-                            cursor::Goto(1, i as u16 + 1),
-                            line.to_string().trim_end_matches('\n')
-                        )?;
-                    }
-                    col = 1;
-                    row += 1;
+                    self.row += 1;
+                    self.col = 0;
                 } else {
-                    write!(
-                        stdout,
-                        "{}{}{}",
-                        cursor::Goto(1, row as u16),
-                        clear::CurrentLine,
-                        buffer.line(row - 1)
-                    )?;
-                    col += 1;
+                    self.col += 1;
                 }
             }
             Key::Up => {
-                row = row.saturating_sub(1).max(1);
-                col = col.min(line_len(&buffer, row) + 1);
+                self.row = self.row.saturating_sub(1);
+                self.col = self.col.min(line_len(&self.buffer, self.row));
             }
             Key::Down => {
-                row += 1;
-                row = row.min(buffer.len_lines());
-                col = col.min(line_len(&buffer, row) + 1);
+                self.row += 1;
+                self.row = self.row.min(self.buffer.len_lines() - 1);
+                self.col = self.col.min(line_len(&self.buffer, self.row));
             }
             Key::Left => {
-                if col > 1 {
-                    col -= 1
+                if self.col > 0 {
+                    self.col -= 1
                 }
             }
             Key::Right => {
-                if col < line_len(&buffer, row) + 1 {
-                    col += 1
+                if self.col < line_len(&self.buffer, self.row) {
+                    self.col += 1
                 }
             }
             _ => {}
         };
-        write!(stdout, "{}", cursor::Goto(col as u16, row as u16))?;
-        stdout.flush()?;
+    }
+    fn render(&self, out: &mut impl Write) -> io::Result<()> {
+        let height = terminal_size()?.1 as usize;
+        write!(out, "{}", clear::All)?;
+        for (i, line) in self.buffer.lines().enumerate().take(height) {
+            write!(
+                out,
+                "{}{}",
+                cursor::Goto(1, i as u16 + 1),
+                line.to_string().trim_end_matches('\n')
+            )?;
+        }
+        write!(
+            out,
+            "{}",
+            cursor::Goto(self.col as u16 + 1, self.row as u16 + 1)
+        )?;
+        out.flush()?;
+        Ok(())
+    }
+}
+
+fn main() -> io::Result<()> {
+    let mut stdout = stdout().into_raw_mode()?;
+    let buffer = Rope::new();
+    let stdin = stdin();
+    write!(stdout, "{}{}", clear::All, cursor::Goto(1, 1))?;
+
+    let mut editor = Editor {
+        buffer,
+        row: 0,
+        col: 0,
+    };
+
+    for key in stdin.keys() {
+        match key.unwrap() {
+            Key::Ctrl('q') => break,
+            key => editor.handle_key(key),
+        }
+        editor.render(&mut stdout)?;
     }
 
-    buffer.write_to(BufWriter::new(File::create("out.txt")?))?;
+    editor
+        .buffer
+        .write_to(BufWriter::new(File::create("out.txt")?))?;
     write!(stdout, "{}{}", clear::All, cursor::Goto(1, 1))?;
 
     Ok(())
 }
 
 fn to_buff_pos(cursor_pos: (usize, usize), buffer: &Rope) -> usize {
-    buffer.line_to_char(cursor_pos.1 - 1) + cursor_pos.0 - 1
+    buffer.line_to_char(cursor_pos.1) + cursor_pos.0
 }
 
 fn line_len(buffer: &Rope, row: usize) -> usize {
-    buffer.line(row - 1).chars().filter(|&c| c != '\n').count()
+    buffer.line(row).chars().filter(|&c| c != '\n').count()
 }
