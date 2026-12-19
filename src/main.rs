@@ -17,11 +17,35 @@ fn main() -> io::Result<()> {
             Key::Ctrl('q') => break,
             Key::Char(c) => {
                 buffer.insert_char(to_buff_pos((col, row), &buffer), c);
-                write!(stdout, "{}", c)?;
+                write!(
+                    stdout,
+                    "{}{}{}",
+                    cursor::Goto(1, row as u16),
+                    clear::CurrentLine,
+                    buffer.line(row - 1)
+                )?;
                 col += 1;
                 if c == '\n' {
                     col = 1;
                     row += 1;
+                }
+            }
+            Key::Up => {
+                row -= 1;
+                row = row.max(1);
+            }
+            Key::Down => {
+                row += 1;
+                row = row.min(buffer.len_lines());
+            }
+            Key::Left => {
+                if col > 1 {
+                    col -= 1
+                }
+            }
+            Key::Right => {
+                if col < buffer.get_line(row - 1).unwrap().len_chars() {
+                    col += 1
                 }
             }
             _ => {}
@@ -31,6 +55,7 @@ fn main() -> io::Result<()> {
     }
 
     buffer.write_to(BufWriter::new(File::create("out.txt")?))?;
+    write!(stdout, "{}", clear::All)?;
 
     Ok(())
 }
