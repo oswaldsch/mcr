@@ -24,6 +24,18 @@ impl Editor {
                     self.col += 1;
                 }
             }
+            Key::Backspace => {
+                let pos = to_buff_pos((self.col, self.row), &self.buffer);
+                if pos > 0 {
+                    if self.col > 0 {
+                        self.col -= 1;
+                    } else {
+                        self.row -= 1;
+                        self.col = line_len(&self.buffer, self.row);
+                    }
+                    self.buffer.remove(pos - 1..pos);
+                }
+            }
             Key::Up => {
                 self.row = self.row.saturating_sub(1);
                 self.col = self.col.min(line_len(&self.buffer, self.row));
