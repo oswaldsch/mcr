@@ -1,12 +1,32 @@
 use std::io::{self, Stdout, Write};
-use termion::{clear, color, cursor, raw::RawTerminal, screen::AlternateScreen};
+use termion::{clear, color, cursor, event::Key, raw::RawTerminal, screen::AlternateScreen};
 
-pub struct State {
-    pub color_flag: bool,
+use crate::elements::State;
+
+pub enum Handled {
+    Yes,
+    No,
 }
 
-pub trait Render {
-    fn render(&self, state: &State, buffer: &mut Vec<Cell>);
+pub trait Widget {
+    fn render(&self, state: &State, buffer: &mut Buffer);
+    fn handle_key(&mut self, key: Key, state: &mut State) -> Handled;
+}
+
+pub struct Buffer {
+    pub data: Vec<Cell>,
+    pub width: usize,
+    pub height: usize,
+}
+
+impl Buffer {
+    pub fn init(height: usize, width: usize) -> Self {
+        Buffer {
+            height,
+            width,
+            data: vec![Cell::default(); height * width],
+        }
+    }
 }
 
 #[derive(Default, Clone, Copy)]
@@ -41,12 +61,17 @@ pub struct Cell {
     pub c: Option<char>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct WidgetId(u32);
+
 pub struct Screen {
     out: AlternateScreen<RawTerminal<Stdout>>,
     width: usize,
     height: usize,
-    pub elements: Vec<Box<dyn Render>>,
-    buffer: Vec<Cell>,
+    pub elements: Vec<(WidgetId, Box<dyn Widget>)>,
+    buffer: Buffer,
+    next_id: u32,
+    focused: Option<WidgetId>,
 }
 
 impl Screen {
@@ -61,19 +86,22 @@ impl Screen {
             elements: Vec::new(),
             width,
             height,
-            buffer: vec![Cell::default(); height * width],
+            buffer: Buffer::init(height, width),
+            next_id: 0,
+            focused: None,
         })
     }
 
     pub fn render(&mut self, state: &State) -> io::Result<()> {
-        for element in &self.elements {
+        self.buffer.data.fill(Cell::default());
+        for (_, element) in &self.elements {
             element.render(&state, &mut self.buffer);
         }
 
         write!(self.out, "{}{}", clear::All, cursor::Goto(1, 1))?;
         for row in 1..self.height + 1 {
             for col in 1..self.width + 1 {
-                let cell = self.buffer[(row - 1) * self.width + (col - 1)];
+                let cell = self.buffer.data[(row - 1) * self.width + (col - 1)];
                 cell.bg.write_bg(&mut self.out)?;
                 cell.fg.write_fg(&mut self.out)?;
                 write!(self.out, "{}", cell.c.unwrap_or(' '))?;
@@ -88,5 +116,26 @@ impl Screen {
         }
         self.out.flush()?;
         Ok(())
+    }
+
+    pub fn add(&mut self, widget: Box<dyn Widget>) -> WidgetId {
+        let id = WidgetId(self.next_id);
+        self.next_id += 1;
+        self.elements.push((id, widget));
+        id
+    }
+
+    pub fn focus(&mut self, id: WidgetId) {
+        self.focused = Some(id);
+    }
+
+    pub fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
+        let Some(focused) = self.focused else {
+            return Handled::No;
+        };
+        match self.elements.iter_mut().find(|(id, _)| *id == focused) {
+            Some((_, el)) => el.handle_key(key, state),
+            None => Handled::No,
+        }
     }
 }

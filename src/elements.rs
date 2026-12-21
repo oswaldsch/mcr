@@ -1,21 +1,44 @@
-use crate::renderer::{Cell, Color, Render, State};
+use termion::event::Key;
 
-pub struct TestWidget;
+use crate::renderer::{Buffer, Color, Handled, Widget};
 
-impl Render for TestWidget {
-    fn render(&self, state: &State, buffer: &mut Vec<Cell>) {
-        if state.color_flag {
-            buffer.fill(Cell {
-                c: Some('a'),
-                bg: Color::Rgb(0, 0, 0),
-                fg: Color::Rgb(255, 255, 255),
-            });
-        } else {
-            buffer.fill(Cell {
-                c: Some('b'),
-                bg: Color::Rgb(255, 255, 255),
-                fg: Color::Rgb(0, 0, 0),
-            });
+pub struct State;
+
+pub struct TextArea {
+    text: Vec<String>,
+    x: u16,
+    y: u16,
+    w: u16,
+    h: u16,
+}
+
+impl TextArea {
+    pub fn new() -> Self {
+        TextArea {
+            text: vec![String::new()],
+            x: 0,
+            y: 0,
+            w: 10,
+            h: 20,
         }
+    }
+}
+
+impl Widget for TextArea {
+    fn render(&self, state: &State, buffer: &mut Buffer) {
+        for (n, line) in self.text.iter().enumerate() {
+            for (i, ch) in line.chars().enumerate() {
+                buffer.data[n * buffer.width + i].c = Some(ch);
+            }
+        }
+    }
+
+    fn handle_key(&mut self, key: Key, _state: &mut State) -> Handled {
+        match key {
+            Key::Char('\n') => self.text.push(String::new()),
+            Key::Char(c) => self.text.last_mut().unwrap().push(c),
+            _ => return Handled::No,
+        }
+        Handled::Yes
     }
 }
