@@ -15,7 +15,7 @@ fn main() -> io::Result<()> {
     let stdin = stdin();
 
     let term_size = termion::terminal_size()?;
-    let mut state = State;
+    let mut state = State::default();
     let mut screen = Screen::init(stdout, term_size.1 as usize, term_size.0 as usize)?;
     let editor = screen.add(Box::new(TextArea::new()));
     screen.focus(editor);

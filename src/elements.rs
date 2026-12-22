@@ -1,15 +1,27 @@
 use termion::event::Key;
 
-use crate::renderer::{Buffer, Color, Handled, Widget};
+use crate::renderer::{Buffer, Handled, Widget};
 
-pub struct State;
+pub struct State {
+    pub cursor_row: u16,
+    pub cursor_col: u16,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            cursor_row: 1,
+            cursor_col: 1,
+        }
+    }
+}
 
 pub struct TextArea {
     text: Vec<String>,
-    x: u16,
-    y: u16,
-    w: u16,
-    h: u16,
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
 }
 
 impl TextArea {
@@ -22,23 +34,75 @@ impl TextArea {
             h: 20,
         }
     }
+
+    fn get_line(&self, cursor_row: u16, offset: i32) -> &str {
+        &self.text[usize::try_from(cursor_row as i32 + offset).unwrap()]
+    }
 }
 
 impl Widget for TextArea {
     fn render(&self, state: &State, buffer: &mut Buffer) {
+        let gutter_width = self.text.len().to_string().len().max(3) + 1;
         for (n, line) in self.text.iter().enumerate() {
+            let number = format!("{:>width$}", n + 1, width = gutter_width - 1);
+            for (i, digit) in number.char_indices() {
+                buffer.data[self.x + n * buffer.width + i].c = Some(digit);
+            }
             for (i, ch) in line.chars().enumerate() {
-                buffer.data[n * buffer.width + i].c = Some(ch);
+                buffer.data[(self.x + gutter_width) + n * buffer.width + i].c = Some(ch);
             }
         }
     }
 
-    fn handle_key(&mut self, key: Key, _state: &mut State) -> Handled {
+    fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
         match key {
-            Key::Char('\n') => self.text.push(String::new()),
-            Key::Char(c) => self.text.last_mut().unwrap().push(c),
+            Key::Char('\n') => {
+                self.text.push(String::new());
+                state.cursor_col = 1;
+                state.cursor_row += 1;
+            }
+            Key::Char(c) => {
+                self.text[state.cursor_row as usize - 1].insert(state.cursor_col as usize - 1, c);
+                state.cursor_col += 1;
+            }
+            Key::Right => {
+                if (state.cursor_col as usize)
+                    <= self.text[state.cursor_row as usize - 1].chars().count()
+                {
+                    state.cursor_col += 1;
+                }
+            }
+            Key::Left => {
+                if state.cursor_col > 1 {
+                    state.cursor_col -= 1;
+                }
+            }
+            Key::Up => {
+                if state.cursor_row > 1 {
+                    state.cursor_row -= 1;
+                }
+                state.cursor_col = state
+                    .cursor_col
+                    .min(self.get_line(state.cursor_row, -1).chars().count() as u16 + 1);
+            }
+            Key::Down => {
+                if (state.cursor_row as usize) < self.text.len() {
+                    state.cursor_row += 1;
+                    state.cursor_col = state
+                        .cursor_col
+                        .min(self.get_line(state.cursor_row, -1).chars().count() as u16 + 1);
+                }
+            }
             _ => return Handled::No,
         }
         Handled::Yes
+    }
+
+    fn cursor(&self, state: &State) -> (u16, u16) {
+        let gutter_width = self.text.len().to_string().len().max(3) + 1;
+        (
+            self.x as u16 + state.cursor_col + gutter_width as u16,
+            self.y as u16 + state.cursor_row,
+        )
     }
 }

@@ -11,6 +11,7 @@ pub enum Handled {
 pub trait Widget {
     fn render(&self, state: &State, buffer: &mut Buffer);
     fn handle_key(&mut self, key: Key, state: &mut State) -> Handled;
+    fn cursor(&self, state: &State) -> (u16, u16);
 }
 
 pub struct Buffer {
@@ -114,6 +115,23 @@ impl Screen {
                 cursor::Goto(1, row as u16 + 1)
             )?;
         }
+
+        if let Some(focused_widget) = self
+            .elements
+            .iter()
+            .find(|(id, _)| Some(*id) == self.focused)
+        {
+            let cursor = focused_widget.1.cursor(state);
+            write!(
+                self.out,
+                "{}{}",
+                cursor::Show,
+                cursor::Goto(cursor.0, cursor.1)
+            )?;
+        } else {
+            write!(self.out, "{}", cursor::Hide)?;
+        }
+
         self.out.flush()?;
         Ok(())
     }
