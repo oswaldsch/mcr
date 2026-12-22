@@ -6,7 +6,7 @@ use std::{
 use termion::{event::Key, input::TermRead, raw::IntoRawMode, screen::IntoAlternateScreen};
 
 use crate::{
-    elements::{State, TextArea},
+    elements::{State, StatusBar, TextArea},
     renderer::Screen,
 };
 
@@ -29,8 +29,13 @@ fn main() -> io::Result<()> {
         0,
         0,
         term_size.0 as usize,
-        term_size.1 as usize,
+        term_size.1 as usize - 1,
     )));
+    screen.add(Box::new(StatusBar {
+        x: 0,
+        y: term_size.1 as usize - 1,
+        w: term_size.0 as usize,
+    }));
     screen.focus(editor);
     screen.render(&state)?;
 

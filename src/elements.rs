@@ -12,8 +12,14 @@ pub struct Document {
     scroll: usize,
 }
 
+pub enum StatusMsg {
+    None,
+    FileSaved,
+}
+
 pub struct State {
     pub doc: Document,
+    pub status: StatusMsg,
 }
 
 impl State {
@@ -29,6 +35,7 @@ impl State {
                 cursor_col: 1,
                 scroll: 0,
             },
+            status: StatusMsg::None,
         })
     }
 }
@@ -153,7 +160,10 @@ impl Widget for TextArea {
                     state.doc.cursor_row -= 1;
                 }
             }
-            Key::Ctrl('s') => fs::write(state.doc.path.clone(), state.doc.text.join("\n")).unwrap(),
+            Key::Ctrl('s') => {
+                fs::write(state.doc.path.clone(), state.doc.text.join("\n")).unwrap();
+                state.status = StatusMsg::FileSaved;
+            }
             _ => return Handled::No,
         }
 
@@ -172,6 +182,32 @@ impl Widget for TextArea {
             self.x as u16 + state.doc.cursor_col + gutter_width as u16,
             self.y as u16 + state.doc.cursor_row - state.doc.scroll as u16,
         )
+    }
+}
+
+pub struct StatusBar {
+    pub x: usize,
+    pub y: usize,
+    pub w: usize,
+}
+
+impl Widget for StatusBar {
+    fn render(&self, state: &State, buffer: &mut Buffer) {
+        let msg = match state.status {
+            StatusMsg::None => "",
+            StatusMsg::FileSaved => "Saved file",
+        };
+        for (i, ch) in msg.chars().take(self.w).enumerate() {
+            buffer.data[self.y * buffer.width + i].c = Some(ch);
+        }
+    }
+
+    fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
+        Handled::No
+    }
+
+    fn cursor(&self, state: &State) -> (u16, u16) {
+        (0, 0) // TODO: add some option to hide cursor
     }
 }
 
