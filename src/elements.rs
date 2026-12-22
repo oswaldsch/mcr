@@ -91,16 +91,24 @@ impl Widget for TextArea {
                         .count()
                 {
                     state.doc.cursor_col += 1;
+                } else if state.doc.cursor_row as usize - 1 < state.doc.text.len() {
+                    state.doc.cursor_row += 1;
+                    state.doc.cursor_col = 1;
                 }
             }
             Key::Left => {
                 if state.doc.cursor_col > 1 {
                     state.doc.cursor_col -= 1;
+                } else if state.doc.cursor_row as usize > 1 {
+                    state.doc.cursor_row -= 1;
+                    state.doc.cursor_col = 1;
                 }
             }
             Key::Up => {
                 if state.doc.cursor_row > 1 {
                     state.doc.cursor_row -= 1;
+                } else {
+                    state.doc.cursor_col = 0;
                 }
                 state.doc.cursor_col = state.doc.cursor_col.min(
                     state.doc.text[state.doc.cursor_row as usize - 1]
@@ -118,6 +126,11 @@ impl Widget for TextArea {
                             .count() as u16
                             + 1,
                     );
+                } else {
+                    state.doc.cursor_col = state.doc.text[state.doc.cursor_row as usize - 1]
+                        .chars()
+                        .count() as u16
+                        + 1;
                 }
             }
             Key::Backspace => {
