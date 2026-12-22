@@ -75,13 +75,19 @@ impl Widget for TextArea {
     fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
         match key {
             Key::Char('\n') => {
-                state.doc.text.push(String::new());
+                let row = state.doc.cursor_row as usize;
+                let col = state.doc.cursor_col as usize;
+                let line = &mut state.doc.text[row - 1];
+                let idx = byte_index(line, col - 1);
+                let rest = line.split_off(idx);
+                state.doc.text.insert(row, rest);
                 state.doc.cursor_col = 1;
                 state.doc.cursor_row += 1;
             }
             Key::Char(c) => {
-                state.doc.text[state.doc.cursor_row as usize - 1]
-                    .insert(state.doc.cursor_col as usize - 1, c);
+                let line = &mut state.doc.text[state.doc.cursor_row as usize - 1];
+                let at = byte_index(line, state.doc.cursor_col as usize - 1);
+                line.insert(at, c);
                 state.doc.cursor_col += 1;
             }
             Key::Right => {
@@ -135,11 +141,19 @@ impl Widget for TextArea {
             }
             Key::Backspace => {
                 if state.doc.cursor_col > 1 {
-                    state.doc.text[state.doc.cursor_row as usize - 1]
-                        .remove(state.doc.cursor_col as usize - 2);
+                    let line = &mut state.doc.text[state.doc.cursor_row as usize - 1];
+                    let idx = byte_index(line, state.doc.cursor_col as usize - 2);
+                    line.remove(idx);
                     state.doc.cursor_col -= 1;
+                } else if state.doc.cursor_row > 1 {
+                    let line = state.doc.text.remove(state.doc.cursor_row as usize - 1);
+                    let line_above = &mut state.doc.text[state.doc.cursor_row as usize - 2];
+                    state.doc.cursor_col = line_above.chars().count() as u16 + 1;
+                    line_above.push_str(&line);
+                    state.doc.cursor_row -= 1;
                 }
             }
+            Key::Ctrl('s') => fs::write(state.doc.path.clone(), state.doc.text.join("\n")).unwrap(),
             _ => return Handled::No,
         }
 
@@ -159,4 +173,8 @@ impl Widget for TextArea {
             self.y as u16 + state.doc.cursor_row - state.doc.scroll as u16,
         )
     }
+}
+
+fn byte_index(line: &str, col: usize) -> usize {
+    line.char_indices().nth(col).map_or(line.len(), |(i, _)| i)
 }
