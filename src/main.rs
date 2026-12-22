@@ -1,4 +1,7 @@
-use std::io::{self, stdin, stdout};
+use std::{
+    fs,
+    io::{self, stdin, stdout},
+};
 
 use termion::{event::Key, input::TermRead, raw::IntoRawMode, screen::IntoAlternateScreen};
 
@@ -11,11 +14,16 @@ mod elements;
 mod renderer;
 
 fn main() -> io::Result<()> {
+    let Some(path) = std::env::args_os().nth(1) else {
+        eprintln!("Invalid usage, please pass a file to open with mcr <path>");
+        std::process::exit(1);
+    };
+
     let stdout = stdout().into_raw_mode()?.into_alternate_screen()?;
     let stdin = stdin();
 
     let term_size = termion::terminal_size()?;
-    let mut state = State::default();
+    let mut state = State::open(path.into())?;
     let mut screen = Screen::init(stdout, term_size.1 as usize, term_size.0 as usize)?;
     let editor = screen.add(Box::new(TextArea::new(
         0,
