@@ -1,6 +1,6 @@
 use termion::event::Key;
 
-use crate::renderer::{Buffer, Handled, Widget};
+use crate::renderer::{Buffer, Color, Handled, Widget};
 
 pub struct State {
     pub cursor_row: u16,
@@ -47,6 +47,7 @@ impl Widget for TextArea {
             let number = format!("{:>width$}", n + 1, width = gutter_width - 1);
             for (i, digit) in number.char_indices() {
                 buffer.data[self.x + n * buffer.width + i].c = Some(digit);
+                buffer.data[self.x + n * buffer.width + i].fg = Color::Rgb(110, 110, 110);
             }
             for (i, ch) in line.chars().enumerate() {
                 buffer.data[(self.x + gutter_width) + n * buffer.width + i].c = Some(ch);
