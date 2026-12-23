@@ -38,7 +38,7 @@ pub enum Color {
 }
 
 impl Color {
-    pub fn write_fg(&self, out: &mut AlternateScreen<RawTerminal<Stdout>>) -> io::Result<()> {
+    pub fn write_fg(&self, out: &mut impl Write) -> io::Result<()> {
         match *self {
             Color::Default => write!(out, "{}", color::Fg(color::Reset))?,
             Color::Rgb(r, g, b) => write!(out, "{}", color::Fg(color::Rgb(r, g, b)))?,
@@ -46,7 +46,7 @@ impl Color {
         Ok(())
     }
 
-    pub fn write_bg(&self, out: &mut AlternateScreen<RawTerminal<Stdout>>) -> io::Result<()> {
+    pub fn write_bg(&self, out: &mut impl Write) -> io::Result<()> {
         match *self {
             Color::Default => write!(out, "{}", color::Bg(color::Reset))?,
             Color::Rgb(r, g, b) => write!(out, "{}", color::Bg(color::Rgb(r, g, b)))?,
@@ -106,8 +106,8 @@ impl Screen {
             write!(frame, "{}", cursor::Goto(1, row as u16))?;
             for col in 1..self.width + 1 {
                 let cell = self.buffer.data[(row - 1) * self.width + (col - 1)];
-                cell.bg.write_bg(&mut self.out)?;
-                cell.fg.write_fg(&mut self.out)?;
+                cell.bg.write_bg(&mut frame)?;
+                cell.fg.write_fg(&mut frame)?;
                 write!(frame, "{}", cell.c.unwrap_or(' '))?;
             }
         }
