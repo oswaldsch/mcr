@@ -25,13 +25,16 @@ pub struct State {
 
 impl State {
     pub fn open(path: PathBuf) -> io::Result<Self> {
+        let file_result = fs::read_to_string(&path);
+        let text = match file_result {
+            Ok(text) => text.split("\n").map(String::from).collect(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => vec![String::new()],
+            Err(e) => return Err(e.into()),
+        };
         Ok(State {
             doc: Document {
                 path: path.clone(), // probably not needed
-                text: fs::read_to_string(path)?
-                    .split("\n")
-                    .map(String::from)
-                    .collect(),
+                text: text,
                 cursor_row: 1,
                 cursor_col: 1,
                 scroll: 0,
