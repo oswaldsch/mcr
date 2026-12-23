@@ -55,7 +55,7 @@ impl State {
                 cursor_col: 1,
                 scroll: 0,
                 dirty: false,
-                syntax: Syntax::load(),
+                syntax: Syntax::load(&path),
                 selected: None,
             },
             status: StatusMsg::None,

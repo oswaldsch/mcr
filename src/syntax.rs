@@ -1,6 +1,15 @@
 use regex::Regex;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::{collections::HashMap, path::Path};
+
+/// ugly but works
+const SYNTAXES: &[&str] = &[
+    include_str!("../syntax/rust.yaml"),
+    include_str!("../syntax/c.yaml"),
+    include_str!("../syntax/asm.yaml"),
+    include_str!("../syntax/markdown.yaml"),
+    include_str!("../syntax/default.yaml"),
+];
 
 enum Rule {
     Pattern {
@@ -21,7 +30,13 @@ pub struct Syntax {
 }
 
 #[derive(Deserialize)]
+struct Detect {
+    filename: String,
+}
+
+#[derive(Deserialize)]
 struct RawSyntax {
+    detect: Detect,
     rules: Vec<HashMap<String, RawRule>>,
 }
 
@@ -39,8 +54,18 @@ enum RawRule {
 }
 
 impl Syntax {
-    pub fn load() -> Self {
-        let raw: RawSyntax = serde_saphyr::from_str(include_str!("../syntax/rust.yaml")).unwrap();
+    pub fn load(filename: &Path) -> Self {
+        // ugly but works
+        let raw = SYNTAXES
+            .iter()
+            .find_map(|syntax| {
+                let syntax: RawSyntax = serde_saphyr::from_str(syntax).unwrap(); // SURELY i will never add broken syntax yamls
+                Regex::new(&syntax.detect.filename)
+                    .unwrap()
+                    .is_match(&filename.to_string_lossy())
+                    .then_some(syntax)
+            })
+            .expect("default.yaml has an empty detect regex so it always matches");
 
         let rules = Self::to_rules(raw.rules);
 
