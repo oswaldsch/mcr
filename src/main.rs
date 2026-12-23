@@ -53,6 +53,8 @@ fn main() -> io::Result<()> {
         if key == Key::Ctrl('q') {
             if state.doc.dirty {
                 state.status = DirtyFile
+            } else {
+                break;
             }
         }
         screen.handle_key(key, &mut state);
