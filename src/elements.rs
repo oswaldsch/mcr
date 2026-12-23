@@ -199,12 +199,12 @@ impl Widget for TextArea {
         Handled::Yes
     }
 
-    fn cursor(&self, state: &State) -> (u16, u16) {
+    fn cursor(&self, state: &State) -> Option<(u16, u16)> {
         let gutter_width = state.doc.text.len().to_string().len().max(3) + 1;
-        (
+        Some((
             self.x as u16 + state.doc.cursor_col + gutter_width as u16,
             self.y as u16 + state.doc.cursor_row - state.doc.scroll as u16,
-        )
+        ))
     }
 }
 
@@ -231,8 +231,8 @@ impl Widget for StatusBar {
         Handled::No
     }
 
-    fn cursor(&self, state: &State) -> (u16, u16) {
-        (0, 0) // TODO: add some option to hide cursor
+    fn cursor(&self, state: &State) -> Option<(u16, u16)> {
+        None
     }
 }
 
