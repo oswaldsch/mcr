@@ -1,7 +1,7 @@
 use std::io::{self, Stdout, Write};
 use termion::{clear, color, cursor, event::Key, raw::RawTerminal, screen::AlternateScreen};
 
-use crate::elements::State;
+use crate::state::State;
 
 pub enum Handled {
     Yes,

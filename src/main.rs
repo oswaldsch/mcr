@@ -1,17 +1,16 @@
-use std::{
-    fs,
-    io::{self, stdin, stdout},
-};
+use std::io::{self, stdin, stdout};
 
 use termion::{event::Key, input::TermRead, raw::IntoRawMode, screen::IntoAlternateScreen};
 
 use crate::{
-    elements::{Prompt, State, StatusBar, TextArea},
     renderer::Screen,
+    state::{Prompt, State},
+    widgets::{StatusBar, TextArea},
 };
 
-mod elements;
 mod renderer;
+mod state;
+mod widgets;
 
 fn main() -> io::Result<()> {
     let Some(path) = std::env::args_os().nth(1) else {

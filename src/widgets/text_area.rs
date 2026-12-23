@@ -1,71 +1,11 @@
-use std::{fs, io, path::PathBuf};
+use std::{fs, io};
 
 use termion::event::Key;
 
-use crate::renderer::{Buffer, Color, Handled, Widget};
-
-pub struct Document {
-    pub path: PathBuf,
-    pub text: Vec<String>,
-    pub dirty: bool,
-    pub cursor_row: u16,
-    pub cursor_col: u16,
-    scroll: usize,
-}
-
-pub enum StatusMsg {
-    None,
-    FileSaved,
-    FileSaveError(String),
-}
-
-pub enum Prompt {
-    UnsavedChanges,
-}
-
-impl Prompt {
-    pub fn text(&self) -> &'static str {
-        match self {
-            Prompt::UnsavedChanges => "unsaved changes, quit anyway? (y/n)",
-        }
-    }
-}
-
-pub struct State {
-    pub doc: Document,
-    pub status: StatusMsg,
-    pub prompt: Option<Prompt>,
-    pub should_quit: bool,
-}
-
-impl State {
-    pub fn open(path: PathBuf) -> io::Result<Self> {
-        let file_result = fs::read_to_string(&path);
-        let text = match file_result {
-            Ok(text) => text.split("\n").map(String::from).collect(),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => vec![String::new()],
-            Err(e) => return Err(e.into()),
-        };
-        Ok(State {
-            doc: Document {
-                path: path.clone(), // probably not needed
-                text: text,
-                cursor_row: 1,
-                cursor_col: 1,
-                scroll: 0,
-                dirty: false,
-            },
-            status: StatusMsg::None,
-            prompt: None,
-            should_quit: false,
-        })
-    }
-    pub fn confirm(&mut self, prompt: Prompt) {
-        match prompt {
-            Prompt::UnsavedChanges => self.should_quit = true,
-        }
-    }
-}
+use crate::{
+    renderer::{Buffer, Color, Handled, Widget},
+    state::{State, StatusMsg},
+};
 
 pub struct TextArea {
     x: usize,
@@ -229,49 +169,6 @@ impl Widget for TextArea {
 
     fn wants_focus(&self, _state: &State) -> bool {
         false
-    }
-}
-
-pub struct StatusBar {
-    pub x: usize,
-    pub y: usize,
-    pub w: usize,
-}
-
-impl Widget for StatusBar {
-    fn render(&self, state: &State, buffer: &mut Buffer) {
-        let msg = match &state.prompt {
-            Some(prompt) => prompt.text(),
-            None => match &state.status {
-                StatusMsg::None => "",
-                StatusMsg::FileSaved => "saved file",
-                StatusMsg::FileSaveError(msg) => &format!("could not save file: {}", msg),
-            },
-        };
-        for (i, ch) in msg.chars().take(self.w).enumerate() {
-            buffer.data[self.y * buffer.width + i].c = Some(ch);
-        }
-    }
-
-    fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
-        match key {
-            Key::Char('y') => {
-                if let Some(prompt) = state.prompt.take() {
-                    state.confirm(prompt);
-                }
-            }
-            Key::Char('n') | Key::Esc => state.prompt = None,
-            _ => {}
-        }
-        Handled::Yes
-    }
-
-    fn cursor(&self, state: &State) -> Option<(u16, u16)> {
-        None
-    }
-
-    fn wants_focus(&self, state: &State) -> bool {
-        state.prompt.is_some()
     }
 }
 

@@ -1,0 +1,49 @@
+use termion::event::Key;
+
+use crate::{
+    renderer::{Buffer, Handled, Widget},
+    state::{State, StatusMsg},
+};
+
+pub struct StatusBar {
+    pub x: usize,
+    pub y: usize,
+    pub w: usize,
+}
+
+impl Widget for StatusBar {
+    fn render(&self, state: &State, buffer: &mut Buffer) {
+        let msg = match &state.prompt {
+            Some(prompt) => prompt.text(),
+            None => match &state.status {
+                StatusMsg::None => "",
+                StatusMsg::FileSaved => "saved file",
+                StatusMsg::FileSaveError(msg) => &format!("could not save file: {}", msg),
+            },
+        };
+        for (i, ch) in msg.chars().take(self.w).enumerate() {
+            buffer.data[self.y * buffer.width + i].c = Some(ch);
+        }
+    }
+
+    fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
+        match key {
+            Key::Char('y') => {
+                if let Some(prompt) = state.prompt.take() {
+                    state.confirm(prompt);
+                }
+            }
+            Key::Char('n') | Key::Esc => state.prompt = None,
+            _ => {}
+        }
+        Handled::Yes
+    }
+
+    fn cursor(&self, state: &State) -> Option<(u16, u16)> {
+        None
+    }
+
+    fn wants_focus(&self, state: &State) -> bool {
+        state.prompt.is_some()
+    }
+}

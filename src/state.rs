@@ -1,0 +1,64 @@
+use std::{fs, io, path::PathBuf};
+
+pub struct Document {
+    pub path: PathBuf,
+    pub text: Vec<String>,
+    pub dirty: bool,
+    pub cursor_row: u16,
+    pub cursor_col: u16,
+    pub scroll: usize,
+}
+
+pub enum StatusMsg {
+    None,
+    FileSaved,
+    FileSaveError(String),
+}
+
+pub enum Prompt {
+    UnsavedChanges,
+}
+
+impl Prompt {
+    pub fn text(&self) -> &'static str {
+        match self {
+            Prompt::UnsavedChanges => "unsaved changes, quit anyway? (y/n)",
+        }
+    }
+}
+
+pub struct State {
+    pub doc: Document,
+    pub status: StatusMsg,
+    pub prompt: Option<Prompt>,
+    pub should_quit: bool,
+}
+
+impl State {
+    pub fn open(path: PathBuf) -> io::Result<Self> {
+        let file_result = fs::read_to_string(&path);
+        let text = match file_result {
+            Ok(text) => text.split("\n").map(String::from).collect(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => vec![String::new()],
+            Err(e) => return Err(e.into()),
+        };
+        Ok(State {
+            doc: Document {
+                path: path.clone(), // probably not needed
+                text: text,
+                cursor_row: 1,
+                cursor_col: 1,
+                scroll: 0,
+                dirty: false,
+            },
+            status: StatusMsg::None,
+            prompt: None,
+            should_quit: false,
+        })
+    }
+    pub fn confirm(&mut self, prompt: Prompt) {
+        match prompt {
+            Prompt::UnsavedChanges => self.should_quit = true,
+        }
+    }
+}
