@@ -15,6 +15,7 @@ pub struct Document {
 pub enum StatusMsg {
     None,
     FileSaved,
+    FileSaveError(String),
 }
 
 pub struct State {
@@ -161,8 +162,21 @@ impl Widget for TextArea {
                 }
             }
             Key::Ctrl('s') => {
-                fs::write(state.doc.path.clone(), state.doc.text.join("\n")).unwrap();
-                state.status = StatusMsg::FileSaved;
+                let fs_result = fs::write(state.doc.path.clone(), state.doc.text.join("\n"));
+                if let Err(fs_error) = fs_result {
+                    match fs_error.kind() {
+                        io::ErrorKind::PermissionDenied => {
+                            state.status = StatusMsg::FileSaveError("permission denied".to_string()) // todo: prompt for retry with sudo like micro does
+                        }
+                        io::ErrorKind::NotFound => {
+                            state.status =
+                                StatusMsg::FileSaveError("parent dir does not exist".to_string()) // todo: prompt for creating parent dirs
+                        }
+                        _ => state.status = StatusMsg::FileSaveError(fs_error.to_string()),
+                    }
+                } else {
+                    state.status = StatusMsg::FileSaved
+                }
             }
             _ => return Handled::No,
         }
@@ -193,9 +207,10 @@ pub struct StatusBar {
 
 impl Widget for StatusBar {
     fn render(&self, state: &State, buffer: &mut Buffer) {
-        let msg = match state.status {
+        let msg = match &state.status {
             StatusMsg::None => "",
-            StatusMsg::FileSaved => "Saved file",
+            StatusMsg::FileSaved => "saved file",
+            StatusMsg::FileSaveError(msg) => &format!("could not save file: {}", msg),
         };
         for (i, ch) in msg.chars().take(self.w).enumerate() {
             buffer.data[self.y * buffer.width + i].c = Some(ch);

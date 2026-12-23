@@ -19,11 +19,20 @@ fn main() -> io::Result<()> {
         std::process::exit(1);
     };
 
+    // create state before switching to raw mode so we can still eprintln normally if open fails
+    let state_result = State::open(path.into());
+    if let Err(open_error) = state_result {
+        match open_error.kind() {
+            _ => eprintln!("Could not open file: {}", open_error),
+        }
+        std::process::exit(1);
+    }
+    let mut state = state_result.unwrap();
+
     let stdout = stdout().into_raw_mode()?.into_alternate_screen()?;
     let stdin = stdin();
 
     let term_size = termion::terminal_size()?;
-    let mut state = State::open(path.into())?;
     let mut screen = Screen::init(stdout, term_size.1 as usize, term_size.0 as usize)?;
     let editor = screen.add(Box::new(TextArea::new(
         0,
