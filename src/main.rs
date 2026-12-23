@@ -23,9 +23,7 @@ fn main() -> io::Result<()> {
     // create state before switching to raw mode so we can still eprintln normally if open fails
     let state_result = State::open(path.into());
     if let Err(open_error) = state_result {
-        match open_error.kind() {
-            _ => eprintln!("Could not open file: {}", open_error),
-        }
+        println!("Could not open file: {}", open_error);
         std::process::exit(1);
     }
     let mut state = state_result.unwrap();

@@ -44,12 +44,12 @@ impl State {
         let text = match file_result {
             Ok(text) => text.split("\n").map(String::from).collect(),
             Err(e) if e.kind() == io::ErrorKind::NotFound => vec![String::new()],
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(e),
         };
         Ok(State {
             doc: Document {
                 path: path.clone(), // probably not needed
-                text: text,
+                text,
                 cursor_row: 1,
                 cursor_col: 1,
                 scroll: 0,

@@ -22,7 +22,7 @@ impl Widget for StatusBar {
             },
         };
         for (i, ch) in msg.chars().take(self.w).enumerate() {
-            buffer.data[self.y * buffer.width + i].c = Some(ch);
+            buffer.data[self.y * buffer.width + (i + self.x)].c = Some(ch);
         }
     }
 
@@ -39,7 +39,7 @@ impl Widget for StatusBar {
         Handled::Yes
     }
 
-    fn cursor(&self, state: &State) -> Option<(u16, u16)> {
+    fn cursor(&self, _state: &State) -> Option<(u16, u16)> {
         None
     }
 

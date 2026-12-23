@@ -5,7 +5,6 @@ use termion::event::Key;
 use crate::{
     renderer::{Buffer, Color, Handled, Widget},
     state::{State, StatusMsg},
-    syntax,
 };
 
 pub struct TextArea {
@@ -163,7 +162,7 @@ impl Widget for TextArea {
 
         if state.doc.cursor_row as usize - 1 < state.doc.scroll {
             state.doc.scroll = state.doc.cursor_row as usize - 1
-        } else if state.doc.cursor_row as usize - 1 >= (state.doc.scroll + self.h) {
+        } else if state.doc.cursor_row as usize > (state.doc.scroll + self.h) {
             state.doc.scroll = state.doc.cursor_row as usize - self.h;
         }
 

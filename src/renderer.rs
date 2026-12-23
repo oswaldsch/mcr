@@ -70,7 +70,7 @@ pub struct Screen {
     out: AlternateScreen<RawTerminal<Stdout>>,
     width: usize,
     height: usize,
-    pub elements: Vec<(WidgetId, Box<dyn Widget>)>,
+    pub widgets: Vec<(WidgetId, Box<dyn Widget>)>,
     buffer: Buffer,
     next_id: u32,
     focused: Option<WidgetId>,
@@ -85,7 +85,7 @@ impl Screen {
         write!(stdout, "{}{}", clear::All, cursor::Goto(1, 1))?;
         Ok(Screen {
             out: stdout,
-            elements: Vec::new(),
+            widgets: Vec::new(),
             width,
             height,
             buffer: Buffer::init(height, width),
@@ -96,8 +96,8 @@ impl Screen {
 
     pub fn render(&mut self, state: &State) -> io::Result<()> {
         self.buffer.data.fill(Cell::default());
-        for (_, element) in &self.elements {
-            element.render(&state, &mut self.buffer);
+        for (_, widget) in &self.widgets {
+            widget.render(state, &mut self.buffer);
         }
 
         let mut frame: Vec<u8> = Vec::new();
@@ -120,7 +120,7 @@ impl Screen {
         )?;
 
         let cursor_pos = self
-            .elements
+            .widgets
             .iter()
             .find(|(id, _)| Some(*id) == self.active(state))
             .and_then(|(_, widget)| widget.cursor(state));
@@ -137,7 +137,7 @@ impl Screen {
     pub fn add(&mut self, widget: Box<dyn Widget>) -> WidgetId {
         let id = WidgetId(self.next_id);
         self.next_id += 1;
-        self.elements.push((id, widget));
+        self.widgets.push((id, widget));
         id
     }
 
@@ -149,14 +149,14 @@ impl Screen {
         let Some(focused) = self.active(state) else {
             return Handled::No;
         };
-        match self.elements.iter_mut().find(|(id, _)| *id == focused) {
+        match self.widgets.iter_mut().find(|(id, _)| *id == focused) {
             Some((_, el)) => el.handle_key(key, state),
             None => Handled::No,
         }
     }
 
     fn active(&self, state: &State) -> Option<WidgetId> {
-        self.elements
+        self.widgets
             .iter()
             .rev()
             .find(|(_, w)| w.wants_focus(state))
