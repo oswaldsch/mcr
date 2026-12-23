@@ -125,7 +125,7 @@ impl Widget for TextArea {
                 if state.doc.cursor_row > 1 {
                     state.doc.cursor_row -= 1;
                 } else {
-                    state.doc.cursor_col = 0;
+                    state.doc.cursor_col = 1;
                 }
                 state.doc.cursor_col = state.doc.cursor_col.min(
                     state.doc.text[state.doc.cursor_row as usize - 1]
