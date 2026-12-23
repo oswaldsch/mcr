@@ -10,8 +10,10 @@ impl Theme {
     pub fn get_color(&self, name: &str) -> &Color {
         if let Some(color) = self.colors.get(name) {
             color
+        } else if let Some((parent, _)) = name.rsplit_once('.') {
+            self.get_color(parent)
         } else {
-            &Color::Default
+            &self.colors["default"]
         }
     }
 }
