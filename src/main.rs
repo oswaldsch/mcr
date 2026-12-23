@@ -6,7 +6,7 @@ use std::{
 use termion::{event::Key, input::TermRead, raw::IntoRawMode, screen::IntoAlternateScreen};
 
 use crate::{
-    elements::{State, StatusBar, StatusMsg::DirtyFile, TextArea},
+    elements::{Prompt, State, StatusBar, TextArea},
     renderer::Screen,
 };
 
@@ -52,13 +52,18 @@ fn main() -> io::Result<()> {
         let key = key?;
         if key == Key::Ctrl('q') {
             if state.doc.dirty {
-                state.status = DirtyFile
+                state.prompt = Some(Prompt::UnsavedChanges);
+                screen.render(&state)?;
+                continue;
             } else {
                 break;
             }
         }
         screen.handle_key(key, &mut state);
         screen.render(&state)?;
+        if state.should_quit {
+            break;
+        }
     }
 
     Ok(())

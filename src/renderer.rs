@@ -12,6 +12,7 @@ pub trait Widget {
     fn render(&self, state: &State, buffer: &mut Buffer);
     fn handle_key(&mut self, key: Key, state: &mut State) -> Handled;
     fn cursor(&self, state: &State) -> Option<(u16, u16)>;
+    fn wants_focus(&self, state: &State) -> bool;
 }
 
 pub struct Buffer {
@@ -121,7 +122,7 @@ impl Screen {
         let cursor_pos = self
             .elements
             .iter()
-            .find(|(id, _)| Some(*id) == self.focused)
+            .find(|(id, _)| Some(*id) == self.active(state))
             .and_then(|(_, widget)| widget.cursor(state));
 
         if let Some((x, y)) = cursor_pos {
@@ -145,12 +146,21 @@ impl Screen {
     }
 
     pub fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
-        let Some(focused) = self.focused else {
+        let Some(focused) = self.active(state) else {
             return Handled::No;
         };
         match self.elements.iter_mut().find(|(id, _)| *id == focused) {
             Some((_, el)) => el.handle_key(key, state),
             None => Handled::No,
         }
+    }
+
+    fn active(&self, state: &State) -> Option<WidgetId> {
+        self.elements
+            .iter()
+            .rev()
+            .find(|(_, w)| w.wants_focus(state))
+            .map(|(id, _)| *id)
+            .or(self.focused)
     }
 }

@@ -17,12 +17,25 @@ pub enum StatusMsg {
     None,
     FileSaved,
     FileSaveError(String),
-    DirtyFile,
+}
+
+pub enum Prompt {
+    UnsavedChanges,
+}
+
+impl Prompt {
+    pub fn text(&self) -> &'static str {
+        match self {
+            Prompt::UnsavedChanges => "unsaved changes, quit anyway? (y/n)",
+        }
+    }
 }
 
 pub struct State {
     pub doc: Document,
     pub status: StatusMsg,
+    pub prompt: Option<Prompt>,
+    pub should_quit: bool,
 }
 
 impl State {
@@ -43,7 +56,14 @@ impl State {
                 dirty: false,
             },
             status: StatusMsg::None,
+            prompt: None,
+            should_quit: false,
         })
+    }
+    pub fn confirm(&mut self, prompt: Prompt) {
+        match prompt {
+            Prompt::UnsavedChanges => self.should_quit = true,
+        }
     }
 }
 
@@ -113,7 +133,7 @@ impl Widget for TextArea {
                         .count()
                 {
                     state.doc.cursor_col += 1;
-                } else if state.doc.cursor_row as usize - 1 < state.doc.text.len() {
+                } else if (state.doc.cursor_row as usize) < state.doc.text.len() {
                     state.doc.cursor_row += 1;
                     state.doc.cursor_col = 1;
                 }
@@ -206,6 +226,10 @@ impl Widget for TextArea {
             self.y as u16 + state.doc.cursor_row - state.doc.scroll as u16,
         ))
     }
+
+    fn wants_focus(&self, _state: &State) -> bool {
+        false
+    }
 }
 
 pub struct StatusBar {
@@ -216,11 +240,13 @@ pub struct StatusBar {
 
 impl Widget for StatusBar {
     fn render(&self, state: &State, buffer: &mut Buffer) {
-        let msg = match &state.status {
-            StatusMsg::None => "",
-            StatusMsg::FileSaved => "saved file",
-            StatusMsg::FileSaveError(msg) => &format!("could not save file: {}", msg),
-            StatusMsg::DirtyFile => "cannot exit, you have unsaved changes",
+        let msg = match &state.prompt {
+            Some(prompt) => prompt.text(),
+            None => match &state.status {
+                StatusMsg::None => "",
+                StatusMsg::FileSaved => "saved file",
+                StatusMsg::FileSaveError(msg) => &format!("could not save file: {}", msg),
+            },
         };
         for (i, ch) in msg.chars().take(self.w).enumerate() {
             buffer.data[self.y * buffer.width + i].c = Some(ch);
@@ -228,11 +254,24 @@ impl Widget for StatusBar {
     }
 
     fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
-        Handled::No
+        match key {
+            Key::Char('y') => {
+                if let Some(prompt) = state.prompt.take() {
+                    state.confirm(prompt);
+                }
+            }
+            Key::Char('n') | Key::Esc => state.prompt = None,
+            _ => {}
+        }
+        Handled::Yes
     }
 
     fn cursor(&self, state: &State) -> Option<(u16, u16)> {
         None
+    }
+
+    fn wants_focus(&self, state: &State) -> bool {
+        state.prompt.is_some()
     }
 }
 
