@@ -83,7 +83,8 @@ impl Widget for TextArea {
                     state.doc.cursor_col -= 1;
                 } else if state.doc.cursor_row as usize > 1 {
                     state.doc.cursor_row -= 1;
-                    state.doc.cursor_col = 1;
+                    state.doc.cursor_col =
+                        state.doc.text[state.doc.cursor_row as usize - 1].len() as u16 + 1;
                 }
             }
             Key::Up => {
