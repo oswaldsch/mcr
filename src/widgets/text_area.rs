@@ -5,6 +5,7 @@ use termion::event::Key;
 use crate::{
     renderer::{Buffer, Color, Handled, Widget},
     state::{State, StatusMsg},
+    syntax,
 };
 
 pub struct TextArea {
@@ -40,8 +41,15 @@ impl Widget for TextArea {
                 buffer.data[self.x + n * buffer.width + i].c = Some(digit);
                 buffer.data[self.x + n * buffer.width + i].fg = Color::Rgb(110, 110, 110);
             }
+
+            let highlights = state.doc.syntax.highlight(line);
+
             for (i, ch) in line.chars().take(self.w - gutter_width).enumerate() {
                 buffer.data[(self.x + gutter_width) + n * buffer.width + i].c = Some(ch);
+                if let Some(highlight) = highlights[i] {
+                    buffer.data[(self.x + gutter_width) + n * buffer.width + i].fg =
+                        *state.theme.get_color(highlight)
+                }
             }
         }
     }

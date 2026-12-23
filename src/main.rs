@@ -10,6 +10,8 @@ use crate::{
 
 mod renderer;
 mod state;
+mod syntax;
+mod theme;
 mod widgets;
 
 fn main() -> io::Result<()> {

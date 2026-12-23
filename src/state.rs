@@ -1,5 +1,7 @@
 use std::{fs, io, path::PathBuf};
 
+use crate::{syntax::Syntax, theme::Theme};
+
 pub struct Document {
     pub path: PathBuf,
     pub text: Vec<String>,
@@ -7,6 +9,7 @@ pub struct Document {
     pub cursor_row: u16,
     pub cursor_col: u16,
     pub scroll: usize,
+    pub syntax: Syntax,
 }
 
 pub enum StatusMsg {
@@ -32,6 +35,7 @@ pub struct State {
     pub status: StatusMsg,
     pub prompt: Option<Prompt>,
     pub should_quit: bool,
+    pub theme: Theme,
 }
 
 impl State {
@@ -50,10 +54,12 @@ impl State {
                 cursor_col: 1,
                 scroll: 0,
                 dirty: false,
+                syntax: Syntax::load(),
             },
             status: StatusMsg::None,
             prompt: None,
             should_quit: false,
+            theme: Theme::default(),
         })
     }
     pub fn confirm(&mut self, prompt: Prompt) {
