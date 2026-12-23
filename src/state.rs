@@ -10,6 +10,7 @@ pub struct Document {
     pub cursor_col: u16,
     pub scroll: usize,
     pub syntax: Syntax,
+    pub selected: Option<((u16, u16), (u16, u16))>,
 }
 
 pub enum StatusMsg {
@@ -55,6 +56,7 @@ impl State {
                 scroll: 0,
                 dirty: false,
                 syntax: Syntax::load(),
+                selected: None,
             },
             status: StatusMsg::None,
             prompt: None,

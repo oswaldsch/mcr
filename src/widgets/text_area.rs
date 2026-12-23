@@ -42,7 +42,6 @@ impl Widget for TextArea {
             }
 
             let highlights = state.doc.syntax.highlight(line);
-
             for (i, ch) in line.chars().take(self.w - gutter_width).enumerate() {
                 buffer.data[(self.x + gutter_width) + n * buffer.width + i].c = Some(ch);
                 if let Some(highlight) = highlights[i] {
@@ -50,10 +49,34 @@ impl Widget for TextArea {
                         *state.theme.get_color(highlight)
                 }
             }
+
+            if let Some((anchor, head)) = state.doc.selected {
+                let (start_row, start_col) = anchor.min(head);
+                let (end_row, end_col) = anchor.max(head);
+                let row = (n + 1 + state.doc.scroll) as u16;
+
+                if (start_row..=end_row).contains(&row) {
+                    let from = if row == start_row {
+                        start_col as usize
+                    } else {
+                        1
+                    };
+                    let to = if row == end_row {
+                        end_col as usize
+                    } else {
+                        line.chars().count() + 2
+                    };
+                    for col in from..to.min(self.w - gutter_width + 1) {
+                        buffer.data[self.x + gutter_width + n * buffer.width + (col - 1)].bg =
+                            Color::Rgb(255, 255, 255);
+                    }
+                }
+            }
         }
     }
 
     fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
+        let mut keep_selection = false;
         match key {
             Key::Char('\n') => {
                 let row = state.doc.cursor_row as usize;
@@ -157,6 +180,46 @@ impl Widget for TextArea {
                     state.status = StatusMsg::FileSaved
                 }
             }
+            Key::ShiftLeft => {
+                if state.doc.cursor_col > 1 {
+                    state.doc.cursor_col -= 1;
+                } else if state.doc.cursor_row as usize > 1 {
+                    state.doc.cursor_row -= 1;
+                    state.doc.cursor_col =
+                        state.doc.text[state.doc.cursor_row as usize - 1].len() as u16 + 1;
+                }
+                if let Some((_, end)) = &mut state.doc.selected {
+                    *end = (state.doc.cursor_row, state.doc.cursor_col);
+                } else {
+                    state.doc.selected = Some((
+                        (state.doc.cursor_row, state.doc.cursor_col),
+                        (state.doc.cursor_row, state.doc.cursor_col),
+                    ));
+                }
+                keep_selection = true;
+            }
+            Key::ShiftRight => {
+                if (state.doc.cursor_col as usize)
+                    <= state.doc.text[state.doc.cursor_row as usize - 1]
+                        .chars()
+                        .count()
+                {
+                    state.doc.cursor_col += 1;
+                } else if (state.doc.cursor_row as usize) < state.doc.text.len() {
+                    state.doc.cursor_row += 1;
+                    state.doc.cursor_col = 1;
+                }
+
+                if let Some((_, end)) = &mut state.doc.selected {
+                    *end = (state.doc.cursor_row, state.doc.cursor_col);
+                } else {
+                    state.doc.selected = Some((
+                        (state.doc.cursor_row, state.doc.cursor_col),
+                        (state.doc.cursor_row, state.doc.cursor_col),
+                    ));
+                }
+                keep_selection = true;
+            }
             _ => return Handled::No,
         }
 
@@ -164,6 +227,10 @@ impl Widget for TextArea {
             state.doc.scroll = state.doc.cursor_row as usize - 1
         } else if state.doc.cursor_row as usize > (state.doc.scroll + self.h) {
             state.doc.scroll = state.doc.cursor_row as usize - self.h;
+        }
+
+        if !keep_selection && state.doc.selected.is_some() {
+            state.doc.selected = None;
         }
 
         Handled::Yes
