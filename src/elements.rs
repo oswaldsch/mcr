@@ -7,6 +7,7 @@ use crate::renderer::{Buffer, Color, Handled, Widget};
 pub struct Document {
     pub path: PathBuf,
     pub text: Vec<String>,
+    pub dirty: bool,
     pub cursor_row: u16,
     pub cursor_col: u16,
     scroll: usize,
@@ -16,6 +17,7 @@ pub enum StatusMsg {
     None,
     FileSaved,
     FileSaveError(String),
+    DirtyFile,
 }
 
 pub struct State {
@@ -38,6 +40,7 @@ impl State {
                 cursor_row: 1,
                 cursor_col: 1,
                 scroll: 0,
+                dirty: false,
             },
             status: StatusMsg::None,
         })
@@ -94,12 +97,14 @@ impl Widget for TextArea {
                 state.doc.text.insert(row, rest);
                 state.doc.cursor_col = 1;
                 state.doc.cursor_row += 1;
+                state.doc.dirty = true;
             }
             Key::Char(c) => {
                 let line = &mut state.doc.text[state.doc.cursor_row as usize - 1];
                 let at = byte_index(line, state.doc.cursor_col as usize - 1);
                 line.insert(at, c);
                 state.doc.cursor_col += 1;
+                state.doc.dirty = true;
             }
             Key::Right => {
                 if (state.doc.cursor_col as usize)
@@ -178,6 +183,7 @@ impl Widget for TextArea {
                         _ => state.status = StatusMsg::FileSaveError(fs_error.to_string()),
                     }
                 } else {
+                    state.doc.dirty = false;
                     state.status = StatusMsg::FileSaved
                 }
             }
@@ -214,6 +220,7 @@ impl Widget for StatusBar {
             StatusMsg::None => "",
             StatusMsg::FileSaved => "saved file",
             StatusMsg::FileSaveError(msg) => &format!("could not save file: {}", msg),
+            StatusMsg::DirtyFile => "cannot exit, you have unsaved changes",
         };
         for (i, ch) in msg.chars().take(self.w).enumerate() {
             buffer.data[self.y * buffer.width + i].c = Some(ch);
