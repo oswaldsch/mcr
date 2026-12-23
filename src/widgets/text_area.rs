@@ -121,12 +121,14 @@ impl Widget for TextArea {
                     let idx = byte_index(line, state.doc.cursor_col as usize - 2);
                     line.remove(idx);
                     state.doc.cursor_col -= 1;
+                    state.doc.dirty = true;
                 } else if state.doc.cursor_row > 1 {
                     let line = state.doc.text.remove(state.doc.cursor_row as usize - 1);
                     let line_above = &mut state.doc.text[state.doc.cursor_row as usize - 2];
                     state.doc.cursor_col = line_above.chars().count() as u16 + 1;
                     line_above.push_str(&line);
                     state.doc.cursor_row -= 1;
+                    state.doc.dirty = true;
                 }
             }
             Key::Ctrl('s') => {
