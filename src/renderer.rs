@@ -99,22 +99,24 @@ impl Screen {
             element.render(&state, &mut self.buffer);
         }
 
-        write!(self.out, "{}{}", clear::All, cursor::Goto(1, 1))?;
+        let mut frame: Vec<u8> = Vec::new();
+
+        write!(frame, "{}{}", cursor::Hide, cursor::Goto(1, 1))?;
         for row in 1..self.height + 1 {
+            write!(frame, "{}", cursor::Goto(1, row as u16))?;
             for col in 1..self.width + 1 {
                 let cell = self.buffer.data[(row - 1) * self.width + (col - 1)];
                 cell.bg.write_bg(&mut self.out)?;
                 cell.fg.write_fg(&mut self.out)?;
-                write!(self.out, "{}", cell.c.unwrap_or(' '))?;
+                write!(frame, "{}", cell.c.unwrap_or(' '))?;
             }
-            write!(
-                self.out,
-                "{}{}{}",
-                color::Bg(color::Reset),
-                color::Fg(color::Reset),
-                cursor::Goto(1, row as u16 + 1)
-            )?;
         }
+        write!(
+            frame,
+            "{}{}",
+            color::Bg(color::Reset),
+            color::Fg(color::Reset),
+        )?;
 
         if let Some(focused_widget) = self
             .elements
@@ -123,15 +125,16 @@ impl Screen {
         {
             let cursor = focused_widget.1.cursor(state);
             write!(
-                self.out,
+                frame,
                 "{}{}",
                 cursor::Show,
                 cursor::Goto(cursor.0, cursor.1)
             )?;
         } else {
-            write!(self.out, "{}", cursor::Hide)?;
+            write!(frame, "{}", cursor::Hide)?;
         }
 
+        self.out.write_all(&frame)?;
         self.out.flush()?;
         Ok(())
     }
