@@ -1,5 +1,5 @@
-use std::io::{self, Stdout, Write};
-use termion::{clear, color, cursor, event::Key, raw::RawTerminal, screen::AlternateScreen};
+use std::io::{self, Write};
+use termion::{clear, color, cursor, event::Event};
 
 use crate::state::State;
 
@@ -10,7 +10,7 @@ pub enum Handled {
 
 pub trait Widget {
     fn render(&self, state: &State, buffer: &mut Buffer);
-    fn handle_key(&mut self, key: Key, state: &mut State) -> Handled;
+    fn handle_event(&mut self, event: Event, state: &mut State) -> Handled;
     fn cursor(&self, state: &State) -> Option<(u16, u16)>;
     fn wants_focus(&self, state: &State) -> bool;
 }
@@ -66,8 +66,8 @@ pub struct Cell {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct WidgetId(u32);
 
-pub struct Screen {
-    out: AlternateScreen<RawTerminal<Stdout>>,
+pub struct Screen<W: Write> {
+    out: W,
     width: usize,
     height: usize,
     pub widgets: Vec<(WidgetId, Box<dyn Widget>)>,
@@ -76,12 +76,8 @@ pub struct Screen {
     focused: Option<WidgetId>,
 }
 
-impl Screen {
-    pub fn init(
-        mut stdout: AlternateScreen<RawTerminal<Stdout>>,
-        height: usize,
-        width: usize,
-    ) -> io::Result<Self> {
+impl<W: Write> Screen<W> {
+    pub fn init(mut stdout: W, height: usize, width: usize) -> io::Result<Self> {
         write!(stdout, "{}{}", clear::All, cursor::Goto(1, 1))?;
         Ok(Screen {
             out: stdout,
@@ -145,12 +141,12 @@ impl Screen {
         self.focused = Some(id);
     }
 
-    pub fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
+    pub fn handle_event(&mut self, event: Event, state: &mut State) -> Handled {
         let Some(focused) = self.active(state) else {
             return Handled::No;
         };
         match self.widgets.iter_mut().find(|(id, _)| *id == focused) {
-            Some((_, el)) => el.handle_key(key, state),
+            Some((_, el)) => el.handle_event(event, state),
             None => Handled::No,
         }
     }

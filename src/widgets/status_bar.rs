@@ -1,4 +1,4 @@
-use termion::event::Key;
+use termion::event::{Event, Key};
 
 use crate::{
     renderer::{Buffer, Handled, Widget},
@@ -26,14 +26,14 @@ impl Widget for StatusBar {
         }
     }
 
-    fn handle_key(&mut self, key: Key, state: &mut State) -> Handled {
-        match key {
-            Key::Char('y') => {
+    fn handle_event(&mut self, event: Event, state: &mut State) -> Handled {
+        match event {
+            Event::Key(Key::Char('y')) => {
                 if let Some(prompt) = state.prompt.take() {
                     state.confirm(prompt);
                 }
             }
-            Key::Char('n') | Key::Esc => state.prompt = None,
+            Event::Key(Key::Char('n') | Key::Esc) => state.prompt = None,
             _ => {}
         }
         Handled::Yes

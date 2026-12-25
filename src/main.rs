@@ -1,6 +1,11 @@
 use std::io::{self, stdin, stdout};
 
-use termion::{event::Key, input::TermRead, raw::IntoRawMode, screen::IntoAlternateScreen};
+use termion::{
+    event::{Event, Key},
+    input::{MouseTerminal, TermRead},
+    raw::IntoRawMode,
+    screen::IntoAlternateScreen,
+};
 
 use crate::{
     renderer::Screen,
@@ -28,7 +33,7 @@ fn main() -> io::Result<()> {
     }
     let mut state = state_result.unwrap();
 
-    let stdout = stdout().into_raw_mode()?.into_alternate_screen()?;
+    let stdout = MouseTerminal::from(stdout().into_raw_mode()?.into_alternate_screen()?); // who thought wrapper types are a good idea
     let stdin = stdin();
 
     let term_size = termion::terminal_size()?;
@@ -47,9 +52,9 @@ fn main() -> io::Result<()> {
     screen.focus(editor);
     screen.render(&state)?;
 
-    for key in stdin.keys() {
-        let key = key?;
-        if key == Key::Ctrl('q') {
+    for event in stdin.events() {
+        let event = event?;
+        if event == Event::Key(Key::Ctrl('q')) {
             if state.doc.dirty {
                 state.prompt = Some(Prompt::UnsavedChanges);
                 screen.render(&state)?;
@@ -58,7 +63,7 @@ fn main() -> io::Result<()> {
                 break;
             }
         }
-        screen.handle_key(key, &mut state);
+        screen.handle_event(event, &mut state);
         screen.render(&state)?;
         if state.should_quit {
             break;

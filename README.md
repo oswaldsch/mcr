@@ -3,7 +3,7 @@
 A small terminal text editor in Rust, inspired by [micro](https://github.com/zyedidia/micro).
 I'm building it to learn, so expect missing features
 
-![mcr editing a C file](assets/screenshot.png)
+![mcr editing a Rust file](assets/screenshot.png)
 
 ## License
 
