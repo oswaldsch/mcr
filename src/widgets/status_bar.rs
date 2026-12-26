@@ -2,7 +2,7 @@ use termion::event::{Event, Key};
 
 use crate::{
     renderer::{Buffer, Handled, Widget},
-    state::{State, StatusMsg},
+    state::{DisplayPosition, State, StatusMsg},
 };
 
 pub struct StatusBar {
@@ -39,7 +39,7 @@ impl Widget for StatusBar {
         Handled::Yes
     }
 
-    fn cursor(&self, _state: &State) -> Option<(u16, u16)> {
+    fn cursor(&self, _state: &State) -> Option<DisplayPosition> {
         None
     }
 

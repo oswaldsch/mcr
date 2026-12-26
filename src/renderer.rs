@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 use termion::{clear, color, cursor, event::Event};
 
-use crate::state::State;
+use crate::state::{DisplayPosition, State};
 
 pub enum Handled {
     Yes,
@@ -11,7 +11,7 @@ pub enum Handled {
 pub trait Widget {
     fn render(&self, state: &State, buffer: &mut Buffer);
     fn handle_event(&mut self, event: Event, state: &mut State) -> Handled;
-    fn cursor(&self, state: &State) -> Option<(u16, u16)>;
+    fn cursor(&self, state: &State) -> Option<DisplayPosition>;
     fn wants_focus(&self, state: &State) -> bool;
 }
 
@@ -121,8 +121,8 @@ impl<W: Write> Screen<W> {
             .find(|(id, _)| Some(*id) == self.active(state))
             .and_then(|(_, widget)| widget.cursor(state));
 
-        if let Some((x, y)) = cursor_pos {
-            write!(frame, "{}{}", cursor::Goto(x, y), cursor::Show)?;
+        if let Some(DisplayPosition { row, col }) = cursor_pos {
+            write!(frame, "{}{}", cursor::Goto(col + 1, row + 1), cursor::Show)?; //  DO NOT SWAP COL AND ROW
         }
 
         self.out.write_all(&frame)?;

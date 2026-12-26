@@ -4,7 +4,7 @@ use termion::event::{Event, Key, MouseEvent};
 
 use crate::{
     renderer::{Buffer, Color, Handled, Widget},
-    state::{State, StatusMsg},
+    state::{BufferPosition, DisplayPosition, State, StatusMsg},
 };
 
 pub struct TextArea {
@@ -23,11 +23,15 @@ impl TextArea {
         state.doc.text.len().to_string().len().max(3) + 1
     }
 
-    fn translate_pos(&self, state: &State, rel_col: u16, rel_row: u16) -> (u16, u16) {
-        (
-            rel_row - self.y as u16,
-            rel_col - (self.get_gutter_width(state) - self.x) as u16,
-        )
+    fn to_buffer(&self, state: &State, pos: DisplayPosition) -> BufferPosition {
+        let line = (pos.row as usize + state.doc.scroll)
+            .saturating_sub(self.y)
+            .min(state.doc.text.len() - 1);
+        let col = (pos.col as usize)
+            .saturating_sub(self.x + self.get_gutter_width(state))
+            .min(state.doc.text[line].chars().count());
+
+        BufferPosition { line, col }
     }
 }
 
@@ -62,23 +66,25 @@ impl Widget for TextArea {
             }
 
             if let Some((anchor, head)) = state.doc.selected {
-                let (start_row, start_col) = anchor.min(head);
-                let (end_row, end_col) = anchor.max(head);
-                let row = (n + 1 + state.doc.scroll) as u16;
+                let BufferPosition {
+                    line: start_line,
+                    col: start_col,
+                } = anchor.min(head);
+                let BufferPosition {
+                    line: end_line,
+                    col: end_col,
+                } = anchor.max(head);
+                let line_idx = n + state.doc.scroll;
 
-                if (start_row..=end_row).contains(&row) {
-                    let from = if row == start_row {
-                        start_col as usize
+                if (start_line..=end_line).contains(&line_idx) {
+                    let from = if line_idx == start_line { start_col } else { 0 };
+                    let to = if line_idx == end_line {
+                        end_col
                     } else {
-                        1
-                    };
-                    let to = if row == end_row {
-                        end_col as usize
-                    } else {
-                        line.chars().count() + 2
+                        line.chars().count() + 1
                     };
                     for col in from..to.min(self.w - gutter_width + 1) {
-                        buffer.data[self.x + gutter_width + n * buffer.width + (col - 1)].bg =
+                        buffer.data[self.x + gutter_width + n * buffer.width + col].bg =
                             Color::Rgb(255, 255, 255);
                     }
                 }
@@ -91,88 +97,78 @@ impl Widget for TextArea {
         if let Event::Key(key) = event {
             match key {
                 Key::Char('\n') => {
-                    let row = state.doc.cursor_row as usize;
-                    let col = state.doc.cursor_col as usize;
-                    let line = &mut state.doc.text[row - 1];
-                    let idx = byte_index(line, col - 1);
+                    let line = &mut state.doc.text[state.doc.cursor.line];
+                    let idx = byte_index(line, state.doc.cursor.col);
                     let rest = line.split_off(idx);
-                    state.doc.text.insert(row, rest);
-                    state.doc.cursor_col = 1;
-                    state.doc.cursor_row += 1;
+                    state.doc.text.insert(state.doc.cursor.line + 1, rest);
+                    state.doc.cursor.col = 0;
+                    state.doc.cursor.line += 1;
                     state.doc.dirty = true;
                 }
                 Key::Char(c) => {
-                    let line = &mut state.doc.text[state.doc.cursor_row as usize - 1];
-                    let at = byte_index(line, state.doc.cursor_col as usize - 1);
+                    let line = &mut state.doc.text[state.doc.cursor.line];
+                    let at = byte_index(line, state.doc.cursor.col);
                     line.insert(at, c);
-                    state.doc.cursor_col += 1;
+                    state.doc.cursor.col += 1;
                     state.doc.dirty = true;
                 }
                 Key::Right => {
-                    if (state.doc.cursor_col as usize)
-                        <= state.doc.text[state.doc.cursor_row as usize - 1]
-                            .chars()
-                            .count()
+                    if state.doc.cursor.col
+                        <= state.doc.text[state.doc.cursor.line].chars().count() + 1
                     {
-                        state.doc.cursor_col += 1;
-                    } else if (state.doc.cursor_row as usize) < state.doc.text.len() {
-                        state.doc.cursor_row += 1;
-                        state.doc.cursor_col = 1;
+                        state.doc.cursor.col += 1;
+                    } else if state.doc.cursor.line < state.doc.text.len() {
+                        state.doc.cursor.line += 1;
+                        state.doc.cursor.col = 0;
                     }
                 }
                 Key::Left => {
-                    if state.doc.cursor_col > 1 {
-                        state.doc.cursor_col -= 1;
-                    } else if state.doc.cursor_row as usize > 1 {
-                        state.doc.cursor_row -= 1;
-                        state.doc.cursor_col = state.doc.text[state.doc.cursor_row as usize - 1]
-                            .chars()
-                            .count() as u16
-                            + 1;
+                    if state.doc.cursor.col > 0 {
+                        state.doc.cursor.col -= 1;
+                    } else if state.doc.cursor.line > 0 {
+                        state.doc.cursor.line -= 1;
+                        state.doc.cursor.col =
+                            state.doc.text[state.doc.cursor.line].chars().count();
                     }
                 }
                 Key::Up => {
-                    if state.doc.cursor_row > 1 {
-                        state.doc.cursor_row -= 1;
+                    if state.doc.cursor.line > 0 {
+                        state.doc.cursor.line -= 1;
                     } else {
-                        state.doc.cursor_col = 1;
+                        state.doc.cursor.col = 0;
                     }
-                    state.doc.cursor_col = state.doc.cursor_col.min(
-                        state.doc.text[state.doc.cursor_row as usize - 1]
-                            .chars()
-                            .count() as u16
-                            + 1,
-                    );
+                    state.doc.cursor.col = state
+                        .doc
+                        .cursor
+                        .col
+                        .min(state.doc.text[state.doc.cursor.line].chars().count());
                 }
                 Key::Down => {
-                    if (state.doc.cursor_row as usize) < state.doc.text.len() {
-                        state.doc.cursor_row += 1;
-                        state.doc.cursor_col = state.doc.cursor_col.min(
-                            state.doc.text[state.doc.cursor_row as usize - 1]
-                                .chars()
-                                .count() as u16
-                                + 1,
-                        );
+                    if state.doc.cursor.line + 1 < state.doc.text.len() {
+                        state.doc.cursor.line += 1;
+                        state.doc.cursor.col = state
+                            .doc
+                            .cursor
+                            .col
+                            .min(state.doc.text[state.doc.cursor.line].chars().count());
                     } else {
-                        state.doc.cursor_col = state.doc.text[state.doc.cursor_row as usize - 1]
-                            .chars()
-                            .count() as u16
-                            + 1;
+                        state.doc.cursor.col =
+                            state.doc.text[state.doc.cursor.line].chars().count();
                     }
                 }
                 Key::Backspace => {
-                    if state.doc.cursor_col > 1 {
-                        let line = &mut state.doc.text[state.doc.cursor_row as usize - 1];
-                        let idx = byte_index(line, state.doc.cursor_col as usize - 2);
+                    if state.doc.cursor.col > 0 {
+                        let line = &mut state.doc.text[state.doc.cursor.line];
+                        let idx = byte_index(line, state.doc.cursor.col - 1);
                         line.remove(idx);
-                        state.doc.cursor_col -= 1;
+                        state.doc.cursor.col -= 1;
                         state.doc.dirty = true;
-                    } else if state.doc.cursor_row > 1 {
-                        let line = state.doc.text.remove(state.doc.cursor_row as usize - 1);
-                        let line_above = &mut state.doc.text[state.doc.cursor_row as usize - 2];
-                        state.doc.cursor_col = line_above.chars().count() as u16 + 1;
+                    } else if state.doc.cursor.line > 0 {
+                        let line = state.doc.text.remove(state.doc.cursor.line);
+                        let line_above = &mut state.doc.text[state.doc.cursor.line - 1];
+                        state.doc.cursor.col = line_above.chars().count();
                         line_above.push_str(&line);
-                        state.doc.cursor_row -= 1;
+                        state.doc.cursor.line -= 1;
                         state.doc.dirty = true;
                     }
                 }
@@ -197,44 +193,34 @@ impl Widget for TextArea {
                     }
                 }
                 Key::ShiftLeft => {
-                    if state.doc.cursor_col > 1 {
-                        state.doc.cursor_col -= 1;
-                    } else if state.doc.cursor_row as usize > 1 {
-                        state.doc.cursor_row -= 1;
-                        state.doc.cursor_col = state.doc.text[state.doc.cursor_row as usize - 1]
-                            .chars()
-                            .count() as u16
-                            + 1;
+                    if state.doc.cursor.col > 0 {
+                        state.doc.cursor.col -= 1;
+                    } else if state.doc.cursor.line > 0 {
+                        state.doc.cursor.line -= 1;
+                        state.doc.cursor.col =
+                            state.doc.text[state.doc.cursor.line].chars().count();
                     }
                     if let Some((_, end)) = &mut state.doc.selected {
-                        *end = (state.doc.cursor_row, state.doc.cursor_col);
+                        *end = state.doc.cursor;
                     } else {
-                        state.doc.selected = Some((
-                            (state.doc.cursor_row, state.doc.cursor_col),
-                            (state.doc.cursor_row, state.doc.cursor_col),
-                        ));
+                        state.doc.selected = Some((state.doc.cursor, state.doc.cursor));
                     }
                     keep_selection = true;
                 }
                 Key::ShiftRight => {
-                    if (state.doc.cursor_col as usize)
-                        <= state.doc.text[state.doc.cursor_row as usize - 1]
-                            .chars()
-                            .count()
+                    if (state.doc.cursor.col)
+                        <= state.doc.text[state.doc.cursor.line].chars().count()
                     {
-                        state.doc.cursor_col += 1;
-                    } else if (state.doc.cursor_row as usize) < state.doc.text.len() {
-                        state.doc.cursor_row += 1;
-                        state.doc.cursor_col = 1;
+                        state.doc.cursor.col += 1;
+                    } else if state.doc.cursor.line < state.doc.text.len() {
+                        state.doc.cursor.line += 1;
+                        state.doc.cursor.col = 0;
                     }
 
                     if let Some((_, end)) = &mut state.doc.selected {
-                        *end = (state.doc.cursor_row, state.doc.cursor_col);
+                        *end = state.doc.cursor;
                     } else {
-                        state.doc.selected = Some((
-                            (state.doc.cursor_row, state.doc.cursor_col),
-                            (state.doc.cursor_row, state.doc.cursor_col),
-                        ));
+                        state.doc.selected = Some((state.doc.cursor, state.doc.cursor));
                     }
                     keep_selection = true;
                 }
@@ -243,12 +229,24 @@ impl Widget for TextArea {
         } else if let Event::Mouse(mouse) = event {
             match mouse {
                 MouseEvent::Press(button, col, row) => {
-                    let pos = self.translate_pos(state, col, row);
+                    let pos = self.to_buffer(
+                        state,
+                        DisplayPosition {
+                            row: row - 1,
+                            col: col - 1,
+                        },
+                    );
                     state.doc.selected = Some((pos, pos));
                     keep_selection = true;
                 }
                 MouseEvent::Release(col, row) => {
-                    let pos = self.translate_pos(state, col, row);
+                    let pos = self.to_buffer(
+                        state,
+                        DisplayPosition {
+                            row: row - 1,
+                            col: col - 1,
+                        },
+                    );
                     if let Some(selected) = &mut state.doc.selected {
                         selected.1 = pos;
                     } else {
@@ -257,7 +255,13 @@ impl Widget for TextArea {
                     keep_selection = true;
                 }
                 MouseEvent::Hold(col, row) => {
-                    let pos = self.translate_pos(state, col, row);
+                    let pos = self.to_buffer(
+                        state,
+                        DisplayPosition {
+                            row: row - 1,
+                            col: col - 1,
+                        },
+                    );
                     if let Some(selected) = &mut state.doc.selected {
                         selected.1 = pos;
                     }
@@ -266,10 +270,10 @@ impl Widget for TextArea {
             }
         }
 
-        if state.doc.cursor_row as usize - 1 < state.doc.scroll {
-            state.doc.scroll = state.doc.cursor_row as usize - 1
-        } else if state.doc.cursor_row as usize > (state.doc.scroll + self.h) {
-            state.doc.scroll = state.doc.cursor_row as usize - self.h;
+        if state.doc.cursor.line < state.doc.scroll {
+            state.doc.scroll = state.doc.cursor.line
+        } else if state.doc.cursor.line > (state.doc.scroll + self.h - 1) {
+            state.doc.scroll = state.doc.cursor.line - self.h;
         }
 
         if !keep_selection && state.doc.selected.is_some() {
@@ -279,12 +283,12 @@ impl Widget for TextArea {
         Handled::Yes
     }
 
-    fn cursor(&self, state: &State) -> Option<(u16, u16)> {
-        let gutter_width = state.doc.text.len().to_string().len().max(3) + 1;
-        Some((
-            self.x as u16 + state.doc.cursor_col + gutter_width as u16,
-            self.y as u16 + state.doc.cursor_row - state.doc.scroll as u16,
-        ))
+    fn cursor(&self, state: &State) -> Option<DisplayPosition> {
+        let gutter_width = self.get_gutter_width(state);
+        Some(DisplayPosition {
+            col: (self.x + state.doc.cursor.col + gutter_width) as u16,
+            row: (self.y + state.doc.cursor.line - state.doc.scroll) as u16,
+        })
     }
 
     fn wants_focus(&self, _state: &State) -> bool {

@@ -2,15 +2,26 @@ use std::{fs, io, path::PathBuf};
 
 use crate::{syntax::Syntax, theme::Theme};
 
+#[derive(Default)]
+pub struct DisplayPosition {
+    pub row: u16,
+    pub col: u16,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct BufferPosition {
+    pub line: usize,
+    pub col: usize,
+}
+
 pub struct Document {
     pub path: PathBuf,
     pub text: Vec<String>,
     pub dirty: bool,
-    pub cursor_row: u16,
-    pub cursor_col: u16,
+    pub cursor: BufferPosition,
     pub scroll: usize,
     pub syntax: Syntax,
-    pub selected: Option<((u16, u16), (u16, u16))>,
+    pub selected: Option<(BufferPosition, BufferPosition)>,
 }
 
 pub enum StatusMsg {
@@ -51,8 +62,7 @@ impl State {
             doc: Document {
                 path: path.clone(), // probably not needed
                 text,
-                cursor_row: 1,
-                cursor_col: 1,
+                cursor: BufferPosition::default(),
                 scroll: 0,
                 dirty: false,
                 syntax: Syntax::load(&path),
