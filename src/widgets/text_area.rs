@@ -3,7 +3,7 @@ use std::{fs, io};
 use termion::event::{Event, Key, MouseEvent};
 
 use crate::{
-    renderer::{Buffer, Color, Handled, Widget},
+    renderer::{Buffer, Handled, Widget},
     state::{BufferPosition, DisplayPosition, State, StatusMsg},
 };
 
@@ -53,7 +53,7 @@ impl Widget for TextArea {
             );
             for (i, digit) in number.char_indices() {
                 buffer.data[self.x + n * buffer.width + i].c = Some(digit);
-                buffer.data[self.x + n * buffer.width + i].fg = Color::Rgb(110, 110, 110);
+                buffer.data[self.x + n * buffer.width + i].fg = *state.theme.get_color("gutter");
             }
 
             let highlights = state.doc.syntax.highlight(line);
@@ -85,7 +85,7 @@ impl Widget for TextArea {
                     };
                     for col in from..to.min(self.w - gutter_width + 1) {
                         buffer.data[self.x + gutter_width + n * buffer.width + col].bg =
-                            Color::Rgb(255, 255, 255);
+                            *state.theme.get_color("selection");
                     }
                 }
             }
@@ -113,23 +113,10 @@ impl Widget for TextArea {
                     state.doc.dirty = true;
                 }
                 Key::Right => {
-                    if state.doc.cursor.col
-                        <= state.doc.text[state.doc.cursor.line].chars().count() + 1
-                    {
-                        state.doc.cursor.col += 1;
-                    } else if state.doc.cursor.line < state.doc.text.len() {
-                        state.doc.cursor.line += 1;
-                        state.doc.cursor.col = 0;
-                    }
+                    state.doc.move_right();
                 }
                 Key::Left => {
-                    if state.doc.cursor.col > 0 {
-                        state.doc.cursor.col -= 1;
-                    } else if state.doc.cursor.line > 0 {
-                        state.doc.cursor.line -= 1;
-                        state.doc.cursor.col =
-                            state.doc.text[state.doc.cursor.line].chars().count();
-                    }
+                    state.doc.move_left();
                 }
                 Key::Up => {
                     if state.doc.cursor.line > 0 {
@@ -193,42 +180,32 @@ impl Widget for TextArea {
                     }
                 }
                 Key::ShiftLeft => {
-                    if state.doc.cursor.col > 0 {
-                        state.doc.cursor.col -= 1;
-                    } else if state.doc.cursor.line > 0 {
-                        state.doc.cursor.line -= 1;
-                        state.doc.cursor.col =
-                            state.doc.text[state.doc.cursor.line].chars().count();
-                    }
+                    let pre_pos = state.doc.cursor;
+                    state.doc.move_left();
                     if let Some((_, end)) = &mut state.doc.selected {
                         *end = state.doc.cursor;
                     } else {
-                        state.doc.selected = Some((state.doc.cursor, state.doc.cursor));
+                        state.doc.selected = Some((pre_pos, state.doc.cursor));
                     }
+
                     keep_selection = true;
                 }
                 Key::ShiftRight => {
-                    if (state.doc.cursor.col)
-                        <= state.doc.text[state.doc.cursor.line].chars().count()
-                    {
-                        state.doc.cursor.col += 1;
-                    } else if state.doc.cursor.line < state.doc.text.len() {
-                        state.doc.cursor.line += 1;
-                        state.doc.cursor.col = 0;
-                    }
-
+                    let pre_pos = state.doc.cursor;
+                    state.doc.move_right();
                     if let Some((_, end)) = &mut state.doc.selected {
                         *end = state.doc.cursor;
                     } else {
-                        state.doc.selected = Some((state.doc.cursor, state.doc.cursor));
+                        state.doc.selected = Some((pre_pos, state.doc.cursor));
                     }
+
                     keep_selection = true;
                 }
                 _ => return Handled::No,
             }
         } else if let Event::Mouse(mouse) = event {
             match mouse {
-                MouseEvent::Press(button, col, row) => {
+                MouseEvent::Press(_, col, row) => {
                     let pos = self.to_buffer(
                         state,
                         DisplayPosition {
@@ -237,6 +214,7 @@ impl Widget for TextArea {
                         },
                     );
                     state.doc.selected = Some((pos, pos));
+                    state.doc.cursor = pos;
                     keep_selection = true;
                 }
                 MouseEvent::Release(col, row) => {

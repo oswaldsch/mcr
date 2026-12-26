@@ -35,6 +35,8 @@ impl Default for Theme {
             ("constant.specialChar", Color::Rgb(95, 205, 215)),
             ("underlined", Color::Rgb(105, 175, 250)),
             ("error", Color::Rgb(240, 100, 110)),
+            ("selection", Color::Rgb(50, 60, 85)),
+            ("gutter", Color::Rgb(110, 110, 110)),
         ];
 
         Theme {

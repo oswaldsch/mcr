@@ -24,6 +24,26 @@ pub struct Document {
     pub selected: Option<(BufferPosition, BufferPosition)>,
 }
 
+impl Document {
+    pub fn move_right(&mut self) {
+        if self.cursor.col <= self.text[self.cursor.line].chars().count() - 1 {
+            self.cursor.col += 1;
+        } else if self.cursor.line < self.text.len() {
+            self.cursor.line += 1;
+            self.cursor.col = 0;
+        }
+    }
+
+    pub fn move_left(&mut self) {
+        if self.cursor.col > 0 {
+            self.cursor.col -= 1;
+        } else if self.cursor.line > 0 {
+            self.cursor.line -= 1;
+            self.cursor.col = self.text[self.cursor.line].chars().count();
+        }
+    }
+}
+
 pub enum StatusMsg {
     None,
     FileSaved,
