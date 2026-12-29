@@ -4,7 +4,7 @@ use termion::event::{Event, Key, MouseEvent};
 
 use crate::{
     renderer::{Buffer, Handled, Widget},
-    state::{BufferPosition, DisplayPosition, State, StatusMsg},
+    state::{BufferPosition, DisplayPosition, Prompt, State, StatusMsg},
 };
 
 pub struct TextArea {
@@ -159,26 +159,6 @@ impl Widget for TextArea {
                         state.doc.dirty = true;
                     }
                 }
-                Key::Ctrl('s') => {
-                    let fs_result = fs::write(state.doc.path.clone(), state.doc.text.join("\n"));
-                    if let Err(fs_error) = fs_result {
-                        match fs_error.kind() {
-                            io::ErrorKind::PermissionDenied => {
-                                state.status =
-                                    StatusMsg::FileSaveError("permission denied".to_string()) // todo: prompt for retry with sudo like micro does
-                            }
-                            io::ErrorKind::NotFound => {
-                                state.status = StatusMsg::FileSaveError(
-                                    "parent dir does not exist".to_string(),
-                                ) // todo: prompt for creating parent dirs
-                            }
-                            _ => state.status = StatusMsg::FileSaveError(fs_error.to_string()),
-                        }
-                    } else {
-                        state.doc.dirty = false;
-                        state.status = StatusMsg::FileSaved
-                    }
-                }
                 Key::ShiftLeft => {
                     let pre_pos = state.doc.cursor;
                     state.doc.move_left();
@@ -200,6 +180,32 @@ impl Widget for TextArea {
                     }
 
                     keep_selection = true;
+                }
+                Key::Ctrl('s') => {
+                    let fs_result = fs::write(state.doc.path.clone(), state.doc.text.join("\n"));
+                    if let Err(fs_error) = fs_result {
+                        match fs_error.kind() {
+                            io::ErrorKind::PermissionDenied => {
+                                state.status =
+                                    StatusMsg::FileSaveError("permission denied".to_string()) // todo: prompt for retry with sudo like micro does
+                            }
+                            io::ErrorKind::NotFound => {
+                                state.status = StatusMsg::FileSaveError(
+                                    "parent dir does not exist".to_string(),
+                                ) // todo: prompt for creating parent dirs
+                            }
+                            _ => state.status = StatusMsg::FileSaveError(fs_error.to_string()),
+                        }
+                    } else {
+                        state.doc.dirty = false;
+                        state.status = StatusMsg::FileSaved
+                    }
+                }
+                Key::Ctrl('f') => {
+                    state.prompt = Some(Prompt::Search {
+                        query: String::new(),
+                        origin: state.doc.cursor,
+                    })
                 }
                 _ => return Handled::No,
             }
@@ -248,12 +254,6 @@ impl Widget for TextArea {
             }
         }
 
-        if state.doc.cursor.line < state.doc.scroll {
-            state.doc.scroll = state.doc.cursor.line
-        } else if state.doc.cursor.line > (state.doc.scroll + self.h - 1) {
-            state.doc.scroll = state.doc.cursor.line - self.h;
-        }
-
         if !keep_selection && state.doc.selected.is_some() {
             state.doc.selected = None;
         }
@@ -271,6 +271,14 @@ impl Widget for TextArea {
 
     fn wants_focus(&self, _state: &State) -> bool {
         false
+    }
+
+    fn update(&self, state: &mut State) {
+        if state.doc.cursor.line < state.doc.scroll {
+            state.doc.scroll = state.doc.cursor.line
+        } else if state.doc.cursor.line > (state.doc.scroll + self.h - 1) {
+            state.doc.scroll = state.doc.cursor.line + 1 - self.h;
+        }
     }
 }
 

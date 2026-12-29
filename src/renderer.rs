@@ -13,6 +13,7 @@ pub trait Widget {
     fn handle_event(&mut self, event: Event, state: &mut State) -> Handled;
     fn cursor(&self, state: &State) -> Option<DisplayPosition>;
     fn wants_focus(&self, state: &State) -> bool;
+    fn update(&self, state: &mut State); // hack to notify widgets that something changed without them getting a keypress, prob a bad approach
 }
 
 pub struct Buffer {
@@ -146,7 +147,13 @@ impl<W: Write> Screen<W> {
             return Handled::No;
         };
         match self.widgets.iter_mut().find(|(id, _)| *id == focused) {
-            Some((_, el)) => el.handle_event(event, state),
+            Some((_, el)) => {
+                let handled = el.handle_event(event, state);
+                for widget in &self.widgets {
+                    widget.1.update(state);
+                }
+                handled
+            }
             None => Handled::No,
         }
     }
