@@ -42,14 +42,6 @@ impl Document {
             self.cursor.col = self.text[self.cursor.line].chars().count();
         }
     }
-
-    pub fn find(
-        &self,
-        query: &str,
-        from: BufferPosition,
-    ) -> Option<(BufferPosition, BufferPosition)> {
-        todo!();
-    }
 }
 
 pub enum StatusMsg {

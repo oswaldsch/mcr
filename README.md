@@ -7,4 +7,4 @@ I'm building it to learn, so expect missing features
 
 ## License
 
-GPL-3.0-or-later. The syntax files are copied from micro (MIT-licensed there, they copied them from nanorc where they are GPL-3.0-or-later; no idea which one applies) and lightly modified to work with the Rust regex crate.
+GPL-3.0-or-later. The syntax files are copied from micro (MIT-licensed there, they copied them from nanorc where they are GPL-3.0-or-later; both are compatible) and lightly modified to work with the Rust regex crate.
