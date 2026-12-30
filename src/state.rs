@@ -105,19 +105,20 @@ impl State {
             Prompt::Search { query, origin } => {
                 for (i, line) in self.doc.text[origin.line..].iter().enumerate() {
                     if let Some(idx) = line.find(&query) {
+                        let char_idx = line[..idx].chars().count();
                         self.doc.selected = Some((
                             BufferPosition {
                                 line: i + origin.line,
-                                col: idx,
+                                col: char_idx,
                             },
                             BufferPosition {
                                 line: i + origin.line,
-                                col: idx + query.len(),
+                                col: char_idx + query.chars().count(),
                             },
                         ));
                         self.doc.cursor = BufferPosition {
                             line: i + origin.line,
-                            col: idx,
+                            col: char_idx,
                         };
                         break;
                     }
