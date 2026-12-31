@@ -77,17 +77,7 @@ impl Syntax {
     pub fn highlight(&self, line: &str, open: LineState) -> (Vec<Option<&str>>, LineState) {
         let mut highlights: Vec<Option<&str>> = vec![None; line.chars().count()];
 
-        for rule in &self.rules {
-            if let Rule::Pattern { group_name, regex } = rule {
-                let matches = regex.find_iter(line);
-                for reg_match in matches {
-                    // regex matches give byte positions so we have to convert them
-                    let char_start = line[..reg_match.start()].chars().count();
-                    let char_end = line[..reg_match.end()].chars().count();
-                    highlights[char_start..char_end].fill(Some(group_name.as_str()));
-                }
-            }
-        }
+        apply_patterns(line, &mut highlights, &self.rules, 0, line.len());
 
         let mut open = open;
         let mut pos = 0;
@@ -112,6 +102,7 @@ impl Syntax {
                 group_name,
                 end,
                 skip,
+                rules: nested,
                 ..
             } = &self.rules[idx]
             else {
@@ -121,10 +112,12 @@ impl Syntax {
                 let char_start = line[..region_start].chars().count();
                 let char_end = line[..e].chars().count();
                 highlights[char_start..char_end].fill(Some(group_name.as_str()));
+                apply_patterns(line, &mut highlights, nested, search_from, e);
                 pos = e
             } else {
                 let char_start = line[..region_start].chars().count();
                 highlights[char_start..line.chars().count()].fill(Some(group_name.as_str()));
+                apply_patterns(line, &mut highlights, nested, search_from, line.len());
                 return (highlights, Some(idx));
             }
         }
@@ -167,6 +160,29 @@ fn find_end(line: &str, mut pos: usize, end: &Regex, skip: Option<&Regex>) -> Op
             pos = skip_match.end();
         } else {
             return Some(end_match.end());
+        }
+    }
+}
+
+fn apply_patterns<'a>(
+    line: &str,
+    highlights: &mut Vec<Option<&'a str>>,
+    rules: &'a Vec<Rule>,
+    start: usize,
+    end: usize,
+) {
+    let line_slice = &line[start..end];
+    for rule in rules {
+        if let Rule::Pattern { regex, group_name } = rule {
+            let matches = regex.find_iter(line_slice);
+            for regex_match in matches {
+                let match_start = regex_match.start() + start;
+                let match_end = regex_match.end() + start;
+                // regex matches give byte positions so we have to convert them
+                let char_start = line[..match_start].chars().count();
+                let char_end = line[..match_end].chars().count();
+                highlights[char_start..char_end].fill(Some(group_name));
+            }
         }
     }
 }
