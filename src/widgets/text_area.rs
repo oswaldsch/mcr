@@ -37,6 +37,11 @@ impl TextArea {
 
 impl Widget for TextArea {
     fn render(&self, state: &State, buffer: &mut Buffer) {
+        let mut open = None;
+        for line in &state.doc.text[..state.doc.scroll] {
+            (_, open) = state.doc.syntax.highlight(line, open);
+        }
+
         let gutter_width = self.get_gutter_width(state);
         for (n, line) in state
             .doc
@@ -56,7 +61,8 @@ impl Widget for TextArea {
                 buffer.data[self.x + n * buffer.width + i].fg = *state.theme.get_color("gutter");
             }
 
-            let highlights = state.doc.syntax.highlight(line);
+            let (highlights, next) = state.doc.syntax.highlight(line, open);
+            open = next;
             for (i, ch) in line.chars().take(self.w - gutter_width).enumerate() {
                 buffer.data[(self.x + gutter_width) + n * buffer.width + i].c = Some(ch);
                 if let Some(highlight) = highlights[i] {

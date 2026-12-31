@@ -25,6 +25,8 @@ enum Rule {
     },
 }
 
+type LineState = Option<usize>;
+
 pub struct Syntax {
     rules: Vec<Rule>,
 }
@@ -72,7 +74,7 @@ impl Syntax {
         Syntax { rules }
     }
 
-    pub fn highlight(&self, line: &str) -> Vec<Option<&str>> {
+    pub fn highlight(&self, line: &str, open: LineState) -> (Vec<Option<&str>>, LineState) {
         let mut highlights: Vec<Option<&str>> = vec![None; line.chars().count()];
 
         for rule in &self.rules {
@@ -87,37 +89,46 @@ impl Syntax {
             }
         }
 
+        let mut open = open;
         let mut pos = 0;
         loop {
-            let mut earliest_match: Option<(regex::Match, &Regex, &str)> = None;
-            for rule in &self.rules {
-                if let Rule::Region {
-                    group_name,
-                    start,
-                    end,
-                    ..
-                } = rule
-                    && let Some(match_) = start.find_at(line, pos)
-                    && earliest_match.is_none_or(|x| match_.start() < x.0.start())
-                {
-                    earliest_match = Some((match_, end, group_name));
+            let (idx, region_start, search_from) = match open.take() {
+                Some(idx) => (idx, 0, 0),
+                None => {
+                    let mut earliest: Option<(usize, regex::Match)> = None;
+                    for (i, rule) in self.rules.iter().enumerate() {
+                        if let Rule::Region { start, .. } = rule
+                            && let Some(m) = start.find_at(line, pos)
+                            && earliest.as_ref().is_none_or(|(_, e)| m.start() < e.start())
+                        {
+                            earliest = Some((i, m));
+                        }
+                    }
+                    let Some((i, m)) = earliest else { break };
+                    (i, m.start(), m.end())
                 }
-            }
-            let Some(earliest_match) = earliest_match else {
-                break;
             };
-
-            let reg_match = earliest_match.0;
-            let reg_end = earliest_match.1.find_at(line, reg_match.end());
-            let region_end = reg_end.map_or(line.len(), |x| x.end());
-
-            let char_start = line[..reg_match.start()].chars().count();
-            let char_end = line[..region_end].chars().count();
-            highlights[char_start..char_end].fill(Some(earliest_match.2));
-            pos = region_end;
+            let Rule::Region {
+                group_name,
+                end,
+                skip,
+                ..
+            } = &self.rules[idx]
+            else {
+                unreachable!()
+            };
+            if let Some(e) = find_end(line, search_from, end, skip.as_ref()) {
+                let char_start = line[..region_start].chars().count();
+                let char_end = line[..e].chars().count();
+                highlights[char_start..char_end].fill(Some(group_name.as_str()));
+                pos = e
+            } else {
+                let char_start = line[..region_start].chars().count();
+                highlights[char_start..line.chars().count()].fill(Some(group_name.as_str()));
+                return (highlights, Some(idx));
+            }
         }
-
-        highlights
+        (highlights, None)
     }
 
     fn to_rules(raw: Vec<HashMap<String, RawRule>>) -> Vec<Rule> {
@@ -143,5 +154,19 @@ impl Syntax {
             }
         }
         rules
+    }
+}
+
+fn find_end(line: &str, mut pos: usize, end: &Regex, skip: Option<&Regex>) -> Option<usize> {
+    loop {
+        let end_match = end.find_at(line, pos)?;
+        if let Some(skip) = skip
+            && let Some(skip_match) = skip.find_at(line, pos)
+            && skip_match.start() < end_match.start()
+        {
+            pos = skip_match.end();
+        } else {
+            return Some(end_match.end());
+        }
     }
 }
