@@ -22,6 +22,7 @@ pub struct Document {
     pub scroll: usize,
     pub syntax: Syntax,
     pub selected: Option<(BufferPosition, BufferPosition)>,
+    pub viewport_follow_cursor: bool,
 }
 
 impl Document {
@@ -32,6 +33,7 @@ impl Document {
             self.cursor.line += 1;
             self.cursor.col = 0;
         }
+        self.viewport_follow_cursor = true;
     }
 
     pub fn move_left(&mut self) {
@@ -40,6 +42,65 @@ impl Document {
         } else if self.cursor.line > 0 {
             self.cursor.line -= 1;
             self.cursor.col = self.text[self.cursor.line].chars().count();
+        }
+        self.viewport_follow_cursor = true;
+    }
+
+    pub fn move_up(&mut self) {
+        if self.cursor.line > 0 {
+            self.cursor.line -= 1;
+        } else {
+            self.cursor.col = 0;
+        }
+        self.cursor.col = self
+            .cursor
+            .col
+            .min(self.text[self.cursor.line].chars().count());
+        self.viewport_follow_cursor = true;
+    }
+
+    pub fn move_down(&mut self) {
+        if self.cursor.line + 1 < self.text.len() {
+            self.cursor.line += 1;
+            self.cursor.col = self
+                .cursor
+                .col
+                .min(self.text[self.cursor.line].chars().count());
+        } else {
+            self.cursor.col = self.text[self.cursor.line].chars().count();
+        }
+        self.viewport_follow_cursor = true;
+    }
+
+    pub fn move_down_shift(&mut self) {
+        let pre_pos = self.cursor;
+        self.move_down();
+        self.select(pre_pos);
+    }
+
+    pub fn move_up_shift(&mut self) {
+        let pre_pos = self.cursor;
+        self.move_up();
+        self.select(pre_pos);
+    }
+
+    pub fn move_right_shift(&mut self) {
+        let pre_pos = self.cursor;
+        self.move_right();
+        self.select(pre_pos);
+    }
+
+    pub fn move_left_shift(&mut self) {
+        let pre_pos = self.cursor;
+        self.move_left();
+        self.select(pre_pos);
+    }
+
+    fn select(&mut self, pre_pos: BufferPosition) {
+        if let Some((_, end)) = &mut self.selected {
+            *end = self.cursor;
+        } else {
+            self.selected = Some((pre_pos, self.cursor));
         }
     }
 }
@@ -92,6 +153,7 @@ impl State {
                 dirty: false,
                 syntax: Syntax::load(&path),
                 selected: None,
+                viewport_follow_cursor: true,
             },
             status: StatusMsg::None,
             prompt: None,

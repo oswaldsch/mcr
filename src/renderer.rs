@@ -19,6 +19,7 @@ pub trait Widget {
 pub struct Buffer {
     pub data: Vec<Cell>,
     pub width: usize,
+    #[allow(dead_code)] // might be used in the future
     pub height: usize,
 }
 

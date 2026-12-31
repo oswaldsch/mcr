@@ -1,6 +1,6 @@
 use std::{fs, io};
 
-use termion::event::{Event, Key, MouseEvent};
+use termion::event::{Event, Key, MouseButton, MouseEvent};
 
 use crate::{
     renderer::{Buffer, Handled, Widget},
@@ -100,6 +100,8 @@ impl Widget for TextArea {
 
     fn handle_event(&mut self, event: Event, state: &mut State) -> Handled {
         let mut keep_selection = false; // this is a fucking horrible idea
+        state.doc.viewport_follow_cursor = true;
+
         if let Event::Key(key) = event {
             match key {
                 Key::Char('\n') => {
@@ -118,37 +120,10 @@ impl Widget for TextArea {
                     state.doc.cursor.col += 1;
                     state.doc.dirty = true;
                 }
-                Key::Right => {
-                    state.doc.move_right();
-                }
-                Key::Left => {
-                    state.doc.move_left();
-                }
-                Key::Up => {
-                    if state.doc.cursor.line > 0 {
-                        state.doc.cursor.line -= 1;
-                    } else {
-                        state.doc.cursor.col = 0;
-                    }
-                    state.doc.cursor.col = state
-                        .doc
-                        .cursor
-                        .col
-                        .min(state.doc.text[state.doc.cursor.line].chars().count());
-                }
-                Key::Down => {
-                    if state.doc.cursor.line + 1 < state.doc.text.len() {
-                        state.doc.cursor.line += 1;
-                        state.doc.cursor.col = state
-                            .doc
-                            .cursor
-                            .col
-                            .min(state.doc.text[state.doc.cursor.line].chars().count());
-                    } else {
-                        state.doc.cursor.col =
-                            state.doc.text[state.doc.cursor.line].chars().count();
-                    }
-                }
+                Key::Right => state.doc.move_right(),
+                Key::Left => state.doc.move_left(),
+                Key::Up => state.doc.move_up(),
+                Key::Down => state.doc.move_down(),
                 Key::Backspace => {
                     if state.doc.cursor.col > 0 {
                         let line = &mut state.doc.text[state.doc.cursor.line];
@@ -165,26 +140,20 @@ impl Widget for TextArea {
                         state.doc.dirty = true;
                     }
                 }
+                Key::ShiftUp => {
+                    state.doc.move_up_shift();
+                    keep_selection = true;
+                }
+                Key::ShiftDown => {
+                    state.doc.move_down_shift();
+                    keep_selection = true;
+                }
                 Key::ShiftLeft => {
-                    let pre_pos = state.doc.cursor;
-                    state.doc.move_left();
-                    if let Some((_, end)) = &mut state.doc.selected {
-                        *end = state.doc.cursor;
-                    } else {
-                        state.doc.selected = Some((pre_pos, state.doc.cursor));
-                    }
-
+                    state.doc.move_left_shift();
                     keep_selection = true;
                 }
                 Key::ShiftRight => {
-                    let pre_pos = state.doc.cursor;
-                    state.doc.move_right();
-                    if let Some((_, end)) = &mut state.doc.selected {
-                        *end = state.doc.cursor;
-                    } else {
-                        state.doc.selected = Some((pre_pos, state.doc.cursor));
-                    }
-
+                    state.doc.move_right_shift();
                     keep_selection = true;
                 }
                 Key::Ctrl('s') => {
@@ -217,7 +186,7 @@ impl Widget for TextArea {
             }
         } else if let Event::Mouse(mouse) = event {
             match mouse {
-                MouseEvent::Press(_, col, row) => {
+                MouseEvent::Press(MouseButton::Left, col, row) => {
                     let pos = self.to_buffer(
                         state,
                         DisplayPosition {
@@ -229,6 +198,17 @@ impl Widget for TextArea {
                     state.doc.cursor = pos;
                     keep_selection = true;
                 }
+                MouseEvent::Press(MouseButton::WheelUp, _, _) => {
+                    state.doc.scroll = state.doc.scroll.saturating_sub(1);
+                    state.doc.viewport_follow_cursor = false;
+                }
+                MouseEvent::Press(MouseButton::WheelDown, _, _) => {
+                    if state.doc.scroll < state.doc.text.len().saturating_sub(self.h) {
+                        state.doc.scroll += 1;
+                    }
+                    state.doc.viewport_follow_cursor = false;
+                }
+                MouseEvent::Press(_, _, _) => {}
                 MouseEvent::Release(col, row) => {
                     let pos = self.to_buffer(
                         state,
@@ -269,9 +249,13 @@ impl Widget for TextArea {
 
     fn cursor(&self, state: &State) -> Option<DisplayPosition> {
         let gutter_width = self.get_gutter_width(state);
+        let row = self.y + state.doc.cursor.line.checked_sub(state.doc.scroll)?;
+        if row >= self.h {
+            return None;
+        }
         Some(DisplayPosition {
             col: (self.x + state.doc.cursor.col + gutter_width) as u16,
-            row: (self.y + state.doc.cursor.line - state.doc.scroll) as u16,
+            row: row as u16,
         })
     }
 
@@ -280,10 +264,12 @@ impl Widget for TextArea {
     }
 
     fn update(&self, state: &mut State) {
-        if state.doc.cursor.line < state.doc.scroll {
-            state.doc.scroll = state.doc.cursor.line
-        } else if state.doc.cursor.line > (state.doc.scroll + self.h - 1) {
-            state.doc.scroll = state.doc.cursor.line + 1 - self.h;
+        if state.doc.viewport_follow_cursor {
+            if state.doc.cursor.line < state.doc.scroll {
+                state.doc.scroll = state.doc.cursor.line
+            } else if state.doc.cursor.line > (state.doc.scroll + self.h - 1) {
+                state.doc.scroll = state.doc.cursor.line + 1 - self.h;
+            }
         }
     }
 }

@@ -37,7 +37,7 @@ impl Widget for StatusBar {
                 Event::Key(Key::Char('n') | Key::Esc) => state.prompt = None,
                 _ => {}
             },
-            Some(Prompt::Search { query, origin }) => match event {
+            Some(Prompt::Search { query, origin: _ }) => match event {
                 Event::Key(Key::Char('\n')) => {
                     if let Some(prompt) = state.prompt.take() {
                         state.confirm(prompt);
@@ -60,5 +60,5 @@ impl Widget for StatusBar {
         state.prompt.is_some()
     }
 
-    fn update(&self, state: &mut State) {}
+    fn update(&self, _: &mut State) {}
 }
