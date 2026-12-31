@@ -8,16 +8,28 @@ pub struct DisplayPosition {
     pub col: u16,
 }
 
-#[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct BufferPosition {
     pub line: usize,
     pub col: usize,
 }
 
+pub struct Edit {
+    pub cursor_before: BufferPosition,
+    pub cursor_after: BufferPosition,
+    pub text: String,
+    pub kind: EditKind,
+}
+
+pub enum EditKind {
+    Delete,
+    Insert,
+}
+
 pub struct Document {
     pub path: PathBuf,
     pub text: Vec<String>,
-    pub dirty: bool,
+    pub undo_stack: Vec<Edit>,
     pub cursor: BufferPosition,
     pub scroll: usize,
     pub syntax: Syntax,
@@ -103,6 +115,94 @@ impl Document {
             self.selected = Some((pre_pos, self.cursor));
         }
     }
+
+    pub fn insert_string(&mut self, s: &String) {
+        for ch in s.chars() {
+            self.insert(ch);
+        }
+    }
+
+    pub fn insert(&mut self, ch: char) {
+        match ch {
+            '\n' => {
+                let cursor_before = self.cursor;
+                let line = &mut self.text[self.cursor.line];
+                let idx = byte_index(line, self.cursor.col);
+                let rest = line.split_off(idx);
+                self.text.insert(self.cursor.line + 1, rest);
+                self.cursor.col = 0;
+                self.cursor.line += 1;
+                self.undo_stack.push(Edit {
+                    cursor_before,
+                    cursor_after: self.cursor,
+                    text: String::from("\n"),
+                    kind: EditKind::Insert,
+                });
+            }
+            _ => {
+                let cursor_before = self.cursor;
+                let line = &mut self.text[self.cursor.line];
+                let at = byte_index(line, self.cursor.col);
+                line.insert(at, ch);
+                self.cursor.col += 1;
+                self.undo_stack.push(Edit {
+                    cursor_before,
+                    cursor_after: self.cursor,
+                    text: String::from(ch),
+                    kind: EditKind::Insert,
+                });
+            }
+        }
+    }
+
+    pub fn delete_n(&mut self, n: usize) {
+        for _ in 0..n {
+            self.delete();
+        }
+    }
+
+    pub fn delete(&mut self) {
+        let cursor_before = self.cursor;
+        if self.cursor.col > 0 {
+            let line = &mut self.text[self.cursor.line];
+            let idx = byte_index(line, self.cursor.col - 1);
+            let text = line.remove(idx);
+            self.cursor.col -= 1;
+            self.undo_stack.push(Edit {
+                cursor_before,
+                cursor_after: self.cursor,
+                text: String::from(text),
+                kind: EditKind::Delete,
+            });
+        } else if self.cursor.line > 0 {
+            let line = self.text.remove(self.cursor.line);
+            let line_above = &mut self.text[self.cursor.line - 1];
+            self.cursor.col = line_above.chars().count();
+            line_above.push_str(&line);
+            self.cursor.line -= 1;
+            self.undo_stack.push(Edit {
+                cursor_before,
+                cursor_after: self.cursor,
+                text: String::from("\n"),
+                kind: EditKind::Delete,
+            });
+        }
+    }
+
+    pub fn undo(&mut self) {
+        if let Some(edit) = self.undo_stack.pop() {
+            self.cursor = edit.cursor_before;
+            match edit.kind {
+                EditKind::Insert => {
+                    self.insert_string(&edit.text);
+                }
+                EditKind::Delete => {
+                    self.delete_n(edit.text.chars().count());
+                }
+            }
+            assert_eq!(self.cursor, edit.cursor_after);
+        }
+    }
 }
 
 pub enum StatusMsg {
@@ -150,7 +250,7 @@ impl State {
                 text,
                 cursor: BufferPosition::default(),
                 scroll: 0,
-                dirty: false,
+                undo_stack: Vec::new(),
                 syntax: Syntax::load(&path),
                 selected: None,
                 viewport_follow_cursor: true,
@@ -188,4 +288,8 @@ impl State {
             }
         }
     }
+}
+
+fn byte_index(line: &str, col: usize) -> usize {
+    line.char_indices().nth(col).map_or(line.len(), |(i, _)| i)
 }
