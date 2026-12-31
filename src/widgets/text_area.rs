@@ -104,42 +104,12 @@ impl Widget for TextArea {
 
         if let Event::Key(key) = event {
             match key {
-                Key::Char('\n') => {
-                    let line = &mut state.doc.text[state.doc.cursor.line];
-                    let idx = byte_index(line, state.doc.cursor.col);
-                    let rest = line.split_off(idx);
-                    state.doc.text.insert(state.doc.cursor.line + 1, rest);
-                    state.doc.cursor.col = 0;
-                    state.doc.cursor.line += 1;
-                    state.doc.dirty = true;
-                }
-                Key::Char(c) => {
-                    let line = &mut state.doc.text[state.doc.cursor.line];
-                    let at = byte_index(line, state.doc.cursor.col);
-                    line.insert(at, c);
-                    state.doc.cursor.col += 1;
-                    state.doc.dirty = true;
-                }
+                Key::Char(c) => state.doc.insert(c),
                 Key::Right => state.doc.move_right(),
                 Key::Left => state.doc.move_left(),
                 Key::Up => state.doc.move_up(),
                 Key::Down => state.doc.move_down(),
-                Key::Backspace => {
-                    if state.doc.cursor.col > 0 {
-                        let line = &mut state.doc.text[state.doc.cursor.line];
-                        let idx = byte_index(line, state.doc.cursor.col - 1);
-                        line.remove(idx);
-                        state.doc.cursor.col -= 1;
-                        state.doc.dirty = true;
-                    } else if state.doc.cursor.line > 0 {
-                        let line = state.doc.text.remove(state.doc.cursor.line);
-                        let line_above = &mut state.doc.text[state.doc.cursor.line - 1];
-                        state.doc.cursor.col = line_above.chars().count();
-                        line_above.push_str(&line);
-                        state.doc.cursor.line -= 1;
-                        state.doc.dirty = true;
-                    }
-                }
+                Key::Backspace => state.doc.delete(),
                 Key::ShiftUp => {
                     state.doc.move_up_shift();
                     keep_selection = true;
@@ -172,7 +142,7 @@ impl Widget for TextArea {
                             _ => state.status = StatusMsg::FileSaveError(fs_error.to_string()),
                         }
                     } else {
-                        state.doc.dirty = false;
+                        state.doc.undo_stack = Vec::new();
                         state.status = StatusMsg::FileSaved
                     }
                 }
@@ -182,6 +152,7 @@ impl Widget for TextArea {
                         origin: state.doc.cursor,
                     })
                 }
+                Key::Ctrl('z') => state.doc.undo(),
                 _ => return Handled::No,
             }
         } else if let Event::Mouse(mouse) = event {
@@ -272,8 +243,4 @@ impl Widget for TextArea {
             }
         }
     }
-}
-
-fn byte_index(line: &str, col: usize) -> usize {
-    line.char_indices().nth(col).map_or(line.len(), |(i, _)| i)
 }
