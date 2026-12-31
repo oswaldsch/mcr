@@ -30,6 +30,7 @@ pub struct Document {
     pub path: PathBuf,
     pub text: Vec<String>,
     pub undo_stack: Vec<Edit>,
+    pub redo_stack: Vec<Edit>,
     pub cursor: BufferPosition,
     pub scroll: usize,
     pub syntax: Syntax,
@@ -204,15 +205,46 @@ impl Document {
     pub fn undo(&mut self) {
         if let Some(edit) = self.undo_stack.pop() {
             self.cursor = edit.cursor_after;
-            match edit.kind {
+            let flipped_kind = match edit.kind {
                 EditKind::Insert => {
                     self.delete_n_raw(edit.text.chars().count());
+                    EditKind::Delete
                 }
                 EditKind::Delete => {
                     self.insert_string_raw(&edit.text);
+                    EditKind::Insert
                 }
-            }
+            };
             assert_eq!(self.cursor, edit.cursor_before);
+            self.redo_stack.push(Edit {
+                cursor_before: edit.cursor_after,
+                cursor_after: edit.cursor_before,
+                text: edit.text,
+                kind: flipped_kind,
+            });
+        }
+    }
+
+    pub fn redo(&mut self) {
+        if let Some(edit) = self.redo_stack.pop() {
+            self.cursor = edit.cursor_after;
+            let flipped_kind = match edit.kind {
+                EditKind::Insert => {
+                    self.delete_n_raw(edit.text.chars().count());
+                    EditKind::Delete
+                }
+                EditKind::Delete => {
+                    self.insert_string_raw(&edit.text);
+                    EditKind::Insert
+                }
+            };
+            assert_eq!(self.cursor, edit.cursor_before);
+            self.undo_stack.push(Edit {
+                cursor_before: edit.cursor_after,
+                cursor_after: edit.cursor_before,
+                text: edit.text,
+                kind: flipped_kind,
+            });
         }
     }
 }
@@ -263,6 +295,7 @@ impl State {
                 cursor: BufferPosition::default(),
                 scroll: 0,
                 undo_stack: Vec::new(),
+                redo_stack: Vec::new(),
                 syntax: Syntax::load(&path),
                 selected: None,
                 viewport_follow_cursor: true,

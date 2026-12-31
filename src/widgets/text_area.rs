@@ -153,6 +153,7 @@ impl Widget for TextArea {
                     })
                 }
                 Key::Ctrl('z') => state.doc.undo(),
+                Key::Ctrl('y') => state.doc.redo(),
                 _ => return Handled::No,
             }
         } else if let Event::Mouse(mouse) = event {
