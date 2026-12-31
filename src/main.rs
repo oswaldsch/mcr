@@ -55,7 +55,7 @@ fn main() -> io::Result<()> {
     for event in stdin.events() {
         let event = event?;
         if event == Event::Key(Key::Ctrl('q')) {
-            if state.doc.dirty {
+            if !state.doc.undo_stack.is_empty() {
                 state.prompt = Some(Prompt::UnsavedChanges);
                 screen.render(&state)?;
                 continue;
