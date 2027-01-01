@@ -141,6 +141,7 @@ impl Document {
     }
 
     fn insert_raw(&mut self, ch: char) {
+        self.redo_stack.clear();
         match ch {
             '\n' => {
                 let line = &mut self.text[self.cursor.line];
@@ -190,6 +191,7 @@ impl Document {
             let idx = byte_index(line, self.cursor.col - 1);
             let text = line.remove(idx);
             self.cursor.col -= 1;
+            self.redo_stack.clear();
             return Some(text);
         } else if self.cursor.line > 0 {
             let line = self.text.remove(self.cursor.line);
@@ -197,6 +199,7 @@ impl Document {
             self.cursor.col = line_above.chars().count();
             line_above.push_str(&line);
             self.cursor.line -= 1;
+            self.redo_stack.clear();
             return Some('\n');
         }
         None
@@ -214,7 +217,7 @@ impl Document {
                 EditKind::Insert
             }
         };
-        assert_eq!(self.cursor, edit.cursor_before);
+        debug_assert_eq!(self.cursor, edit.cursor_before);
         Edit {
             cursor_before: edit.cursor_after,
             cursor_after: edit.cursor_before,
