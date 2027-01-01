@@ -202,49 +202,38 @@ impl Document {
         None
     }
 
+    fn revert(&mut self, edit: Edit) -> Edit {
+        self.cursor = edit.cursor_after;
+        let kind = match edit.kind {
+            EditKind::Insert => {
+                self.delete_n_raw(edit.text.chars().count());
+                EditKind::Delete
+            }
+            EditKind::Delete => {
+                self.insert_string_raw(&edit.text);
+                EditKind::Insert
+            }
+        };
+        assert_eq!(self.cursor, edit.cursor_before);
+        Edit {
+            cursor_before: edit.cursor_after,
+            cursor_after: edit.cursor_before,
+            text: edit.text,
+            kind,
+        }
+    }
+
     pub fn undo(&mut self) {
         if let Some(edit) = self.undo_stack.pop() {
-            self.cursor = edit.cursor_after;
-            let flipped_kind = match edit.kind {
-                EditKind::Insert => {
-                    self.delete_n_raw(edit.text.chars().count());
-                    EditKind::Delete
-                }
-                EditKind::Delete => {
-                    self.insert_string_raw(&edit.text);
-                    EditKind::Insert
-                }
-            };
-            assert_eq!(self.cursor, edit.cursor_before);
-            self.redo_stack.push(Edit {
-                cursor_before: edit.cursor_after,
-                cursor_after: edit.cursor_before,
-                text: edit.text,
-                kind: flipped_kind,
-            });
+            let inverse = self.revert(edit);
+            self.redo_stack.push(inverse);
         }
     }
 
     pub fn redo(&mut self) {
         if let Some(edit) = self.redo_stack.pop() {
-            self.cursor = edit.cursor_after;
-            let flipped_kind = match edit.kind {
-                EditKind::Insert => {
-                    self.delete_n_raw(edit.text.chars().count());
-                    EditKind::Delete
-                }
-                EditKind::Delete => {
-                    self.insert_string_raw(&edit.text);
-                    EditKind::Insert
-                }
-            };
-            assert_eq!(self.cursor, edit.cursor_before);
-            self.undo_stack.push(Edit {
-                cursor_before: edit.cursor_after,
-                cursor_after: edit.cursor_before,
-                text: edit.text,
-                kind: flipped_kind,
-            });
+            let inverse = self.revert(edit);
+            self.undo_stack.push(inverse);
         }
     }
 }
