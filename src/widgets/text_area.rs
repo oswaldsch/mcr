@@ -171,14 +171,10 @@ impl Widget for TextArea {
                     keep_selection = true;
                 }
                 MouseEvent::Press(MouseButton::WheelUp, _, _) => {
-                    state.doc.scroll = state.doc.scroll.saturating_sub(1);
-                    state.doc.viewport_follow_cursor = false;
+                    state.doc.scroll_viewport_up(1);
                 }
                 MouseEvent::Press(MouseButton::WheelDown, _, _) => {
-                    if state.doc.scroll < state.doc.text.len().saturating_sub(self.h) {
-                        state.doc.scroll += 1;
-                    }
-                    state.doc.viewport_follow_cursor = false;
+                    state.doc.scroll_viewport_down(1, self.h);
                 }
                 MouseEvent::Press(_, _, _) => {}
                 MouseEvent::Release(col, row) => {

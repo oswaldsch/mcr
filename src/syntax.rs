@@ -2,7 +2,7 @@ use regex::Regex;
 use serde::Deserialize;
 use std::{collections::HashMap, path::Path};
 
-/// ugly but works
+// ugly but works
 const SYNTAXES: &[&str] = &[
     include_str!("../syntax/rust.yaml"),
     include_str!("../syntax/c.yaml"),

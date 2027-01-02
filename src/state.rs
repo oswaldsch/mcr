@@ -117,6 +117,18 @@ impl Document {
         }
     }
 
+    pub fn scroll_viewport_up(&mut self, n: usize) {
+        self.scroll = self.scroll.saturating_sub(n);
+        self.viewport_follow_cursor = false;
+    }
+
+    pub fn scroll_viewport_down(&mut self, n: usize, max_h: usize) {
+        if self.scroll < self.text.len().saturating_sub(max_h) {
+            self.scroll += n;
+        }
+        self.viewport_follow_cursor = false;
+    }
+
     pub fn insert_string(&mut self, s: &String) {
         for ch in s.chars() {
             self.insert(ch);
